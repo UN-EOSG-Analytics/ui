@@ -94,8 +94,16 @@ export interface FinancialPanelYearSelectorProps {
   pending?: boolean;
   pendingLabel?: string;
 }
+export interface FinancialPanelPeriodOption {
+  value: string;
+  label: string;
+  /** Muted second line in the list, e.g. the months of a financial year or a status date. */
+  description?: string;
+  /** Shown in the list but not selectable, e.g. a year without data on this page. */
+  disabled?: boolean;
+}
 export interface FinancialPanelPeriodSelectorProps {
-  options: readonly { value: string; label: string }[];
+  options: readonly FinancialPanelPeriodOption[];
   selected: string;
   onChange: (value: string) => void;
   variant?: "underline" | "pill";
@@ -171,6 +179,7 @@ export function FinancialPanelPeriodSelector({
                 <button
                   key={option.value}
                   type="button"
+                  disabled={option.disabled}
                   aria-pressed={option.value === selected}
                   onClick={() => {
                     onChange(option.value);
@@ -178,13 +187,28 @@ export function FinancialPanelPeriodSelector({
                   }}
                   className={cn(
                     typography.body,
-                    "rounded px-3 py-1.5 text-start",
+                    "flex flex-col rounded px-3 py-1.5 text-start",
                     option.value === selected
                       ? "bg-secondary font-medium text-foreground"
-                      : "text-gray-600 hover:bg-muted",
+                      : option.disabled
+                        ? "cursor-not-allowed text-gray-400"
+                        : "text-gray-600 hover:bg-muted",
                   )}
                 >
-                  {option.label}
+                  <span>{option.label}</span>
+                  {option.description && (
+                    <span
+                      className={cn(
+                        typography.caption,
+                        "font-normal",
+                        option.disabled
+                          ? "text-gray-400"
+                          : "text-muted-foreground",
+                      )}
+                    >
+                      {option.description}
+                    </span>
+                  )}
                 </button>
               ))}
             </div>

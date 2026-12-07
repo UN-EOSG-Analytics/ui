@@ -71,6 +71,31 @@ function PeriodExample() {
 }
 export const PlanPeriods: Story = { render: () => <PeriodExample /> };
 
+function FinancialYearExample() {
+  const [selected, setSelected] = React.useState("2025");
+  return (
+    <FinancialPanelPeriodSelector
+      label="Select financial year"
+      options={[
+        { value: "2026", label: "2025/26", description: "Jul 2025 – Jun 2026" },
+        { value: "2025", label: "2024/25", description: "Jul 2024 – Jun 2025" },
+        {
+          value: "2022",
+          label: "2021/22",
+          description: "No data",
+          disabled: true,
+        },
+      ]}
+      selected={selected}
+      onChange={setSelected}
+      variant="pill"
+    />
+  );
+}
+export const DescribedAndDisabledPeriods: Story = {
+  render: () => <FinancialYearExample />,
+};
+
 export const RankedRows: Story = {
   render: () => (
     <div className="max-w-lg space-y-4">
