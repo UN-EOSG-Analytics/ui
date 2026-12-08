@@ -2,7 +2,14 @@
 
 import * as Dialog from "@radix-ui/react-dialog";
 import { DetailPanelExpansion } from "./detail-panel-expansion";
-import { useRef, type ComponentProps, type Ref, type RefObject } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type Ref,
+  type RefObject,
+} from "react";
 import { cn } from "../lib/utils";
 
 type DetailDrawerProps = Pick<
@@ -14,35 +21,159 @@ type DetailDrawerProps = Pick<
   ref?: Ref<HTMLDivElement>;
   swipeToClose?: boolean;
   restoreFocusRef?: RefObject<HTMLElement | null>;
+  /**
+   * "responsive": from `sideQuery` up, a non-modal side panel (no overlay,
+   * `complementary` region) that pushes the page: it sets
+   * `data-detail-panel="side"` on <html>, and the product narrows its layout
+   * by `--detail-panel-width`. Below, the modal drawer. Default "modal".
+   */
+  layout?: "modal" | "responsive";
+  sideQuery?: string;
+  /** Side mode: text of the skip control that returns focus to the chart. */
+  returnFocusLabel?: string;
 };
 
-/** Modal behavior shared by the financial detail panels. */
+const DEFAULT_SIDE_QUERY = "(min-width: 1024px)";
+let openSidePanels = 0;
+// When one side panel replaces another (a remount on a tile switch), focus
+// stays where the user is instead of jumping into the new panel.
+let lastSidePanelUnmount = -Infinity;
+
+function isEditable(target: EventTarget | null) {
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable ||
+      target.closest("input, textarea, select, [contenteditable='true']") !==
+        null)
+  );
+}
+
+function useMediaQuery(query: string, enabled: boolean) {
+  const [matches, setMatches] = useState(
+    () =>
+      enabled &&
+      typeof window !== "undefined" &&
+      window.matchMedia(query).matches,
+  );
+  useEffect(() => {
+    if (!enabled) return;
+    const list = window.matchMedia(query);
+    const update = () => setMatches(list.matches);
+    update();
+    list.addEventListener("change", update);
+    return () => list.removeEventListener("change", update);
+  }, [enabled, query]);
+  return enabled && matches;
+}
+
+function useSidePanelPush(active: boolean) {
+  useEffect(() => {
+    if (!active) return;
+    const root = document.documentElement;
+    openSidePanels += 1;
+    root.dataset.detailPanel = "side";
+    return () => {
+      openSidePanels -= 1;
+      lastSidePanelUnmount = performance.now();
+      if (openSidePanels === 0) delete root.dataset.detailPanel;
+    };
+  }, [active]);
+}
+
+/** Modal (or responsive side) behavior shared by the financial detail panels. */
 export function DetailDrawer({
   titleId,
   onClose,
   className,
   swipeToClose,
   restoreFocusRef,
+  layout = "modal",
+  sideQuery = DEFAULT_SIDE_QUERY,
+  returnFocusLabel = "Back to chart",
+  children,
   ...content
 }: DetailDrawerProps) {
   const origin = useRef<Element | null>(null);
+  // Side mode: the user moved focus outside the panel after it opened.
+  const movedOutside = useRef(false);
   const touchStart = useRef<{ x: number; y: number } | null>(null);
+  // Follows resize and rotation. Switching modes remounts the panel content.
+  const side = useMediaQuery(sideQuery, layout === "responsive");
+  useSidePanelPush(side);
+  const panel = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!side) return;
+    // Non-modal: the user can move to other tiles while the panel is open.
+    // Focus returns to the last control used outside the panel.
+    const track = (event: FocusEvent) => {
+      const target = event.target;
+      if (target instanceof Element && !panel.current?.contains(target)) {
+        origin.current = target;
+        movedOutside.current = true;
+      }
+    };
+    document.addEventListener("focusin", track);
+    return () => document.removeEventListener("focusin", track);
+  }, [side]);
+  const setPanel = (node: HTMLDivElement | null) => {
+    panel.current = node;
+    if (typeof content.ref === "function") content.ref(node);
+    else if (content.ref) content.ref.current = node;
+  };
 
   return (
     <DetailPanelExpansion>
-      {({ style }) => (
-        <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
+      {({ style, expanded }) => (
+        <Dialog.Root
+          open
+          modal={!side}
+          onOpenChange={(open) => !open && onClose()}
+        >
           <Dialog.Portal>
-            <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50" />
+            {!side && (
+              <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50" />
+            )}
             <Dialog.Content
               {...content}
-              style={style}
+              ref={setPanel}
+              style={
+                side && !expanded
+                  ? {
+                      width: "var(--detail-panel-width, 420px)",
+                      minWidth: 0,
+                      maxWidth: "100%",
+                      ...style,
+                    }
+                  : style
+              }
               data-detail-drawer=""
-              aria-modal="true"
+              data-detail-drawer-layout={side ? "side" : "modal"}
+              // Modal: Radix sets role="dialog"; an explicit undefined would remove it.
+              {...(side ? { role: "complementary" } : {})}
+              aria-modal={side ? undefined : "true"}
+              onInteractOutside={
+                side
+                  ? (event) => {
+                      // Selecting another tile switches the panel; it does not close it.
+                      event.preventDefault();
+                    }
+                  : undefined
+              }
               aria-labelledby={titleId}
               aria-describedby={undefined}
+              onEscapeKeyDown={(event) => {
+                // Escape in a text field clears or leaves the field, not the panel.
+                if (isEditable(event.target)) event.preventDefault();
+              }}
               onOpenAutoFocus={(event) => {
                 origin.current = document.activeElement;
+                if (
+                  side &&
+                  performance.now() - lastSidePanelUnmount < 100
+                ) {
+                  event.preventDefault();
+                  return;
+                }
                 const panel = event.target;
                 if (panel instanceof HTMLElement) {
                   event.preventDefault();
@@ -53,10 +184,16 @@ export function DetailDrawer({
                 event.preventDefault();
                 // Radix restores focus asynchronously. A different panel may already be open.
                 if (
-                  document.querySelector('[role="dialog"][aria-modal="true"]')
+                  document.querySelector(
+                    '[role="dialog"][aria-modal="true"], [data-detail-drawer-layout="side"]',
+                  )
                 )
                   return;
-                const previous = restoreFocusRef?.current ?? origin.current;
+                // Side mode: the last tile used wins over the first opener.
+                const previous =
+                  side && movedOutside.current
+                    ? origin.current
+                    : (restoreFocusRef?.current ?? origin.current);
                 if (
                   (previous instanceof HTMLElement ||
                     previous instanceof SVGElement) &&
@@ -111,8 +248,32 @@ export function DetailDrawer({
               className={cn(
                 "fixed inset-y-0 end-0 z-50 h-dvh max-h-full w-full overscroll-contain bg-background shadow-2xl outline-none",
                 className,
+                side && "border-s border-border shadow-lg",
               )}
-            />
+            >
+              {side && (
+                <button
+                  type="button"
+                  className="sr-only rounded-md bg-un-white px-3 py-2 text-sm font-medium text-un-blue-text underline ring-2 ring-un-blue focus:not-sr-only focus:absolute focus:start-2 focus:top-2 focus:z-10"
+                  onClick={() => {
+                    const target = origin.current;
+                    if (
+                      (target instanceof HTMLElement ||
+                        target instanceof SVGElement) &&
+                      target.isConnected
+                    )
+                      target.focus({ preventScroll: true });
+                    else
+                      document
+                        .getElementById("main-content")
+                        ?.focus({ preventScroll: true });
+                  }}
+                >
+                  {returnFocusLabel}
+                </button>
+              )}
+              {children}
+            </Dialog.Content>
           </Dialog.Portal>
         </Dialog.Root>
       )}
