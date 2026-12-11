@@ -10,6 +10,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "./selector-popover";
 import { interactivePillStyles } from "../lib/pill-styles";
 import { cn } from "../lib/utils";
+import { typography } from "../lib/typography";
 
 export interface HierarchicalGroup {
   id: string;
@@ -34,6 +35,13 @@ export interface HierarchicalSingleSelectProps {
   toggleLabel?: (expanded: boolean, groupLabel: string) => string;
   /** Additional class names */
   className?: string;
+  /** Accessible name for the selector; display selection is appended. */
+  label?: string;
+  searchPlaceholder?: string;
+  clearSearchLabel?: string;
+  noResultsLabel?: string;
+  /** Optional content pinned below the scrolling options while open. */
+  footer?: React.ReactNode;
 }
 
 /**
@@ -51,6 +59,11 @@ export function HierarchicalSingleSelect({
   searchable = true,
   toggleLabel = (expanded, groupLabel) => `${expanded ? "Collapse" : "Expand"} ${groupLabel}`,
   className,
+  label,
+  searchPlaceholder = "Search...",
+  clearSearchLabel = "Clear search",
+  noResultsLabel = "No results found",
+  footer,
 }: HierarchicalSingleSelectProps) {
   const [open, setOpen] = React.useState(false);
   const [expandedGroups, setExpandedGroups] = React.useState<Set<string>>(
@@ -125,6 +138,8 @@ export function HierarchicalSingleSelect({
         <PopoverTrigger asChild>
           <button
             type="button"
+            aria-label={label ? `${label}: ${selectedLabel}` : selectedLabel}
+            title={selectedLabel}
             className={cn(
               interactivePillStyles,
               "bg-secondary transition-colors hover:bg-muted",
@@ -143,32 +158,40 @@ export function HierarchicalSingleSelect({
           </button>
         </PopoverTrigger>
         <PopoverContent
+          aria-label={label ?? selectedLabel}
           className={cn(
             "max-w-[calc(100vw-2rem)] border-border bg-white p-0",
             searchable
               ? "w-[320px]"
               : "w-max min-w-[var(--radix-popover-trigger-width)]",
+            footer && "flex flex-col overflow-hidden",
           )}
           align="start"
           sideOffset={4}
         >
           {/* Search input */}
           {searchable && (
-            <div className="relative border-b border-border">
-              <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
+            <div
+              className={cn(
+                "relative border-b border-border",
+                footer && "shrink-0",
+              )}
+            >
+              <SearchIcon className="pointer-events-none absolute start-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
               <input
                 type="text"
-                placeholder="Search..."
+                aria-label={searchPlaceholder}
+                placeholder={searchPlaceholder}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className={`block w-full border-0 bg-transparent py-2 pl-8 text-sm placeholder-gray-400 outline-none ${searchQuery ? "pr-8" : "pr-3"}`}
+                className={`block w-full border-0 bg-transparent py-2 ps-8 text-sm placeholder-gray-400 outline-none ${searchQuery ? "pe-8" : "pe-3"}`}
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery("")}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 transition-colors hover:text-gray-600"
-                  aria-label="Clear search"
+                  className="absolute end-3 top-1/2 -translate-y-1/2 text-gray-400 transition-colors hover:text-gray-600"
+                  aria-label={clearSearchLabel}
                 >
                   <XIcon className="h-3.5 w-3.5" />
                 </button>
@@ -176,10 +199,15 @@ export function HierarchicalSingleSelect({
             </div>
           )}
 
-          <div className="max-h-[300px] overflow-y-auto py-1">
+          <div
+            className={cn(
+              "max-h-[300px] overflow-y-auto py-1",
+              footer && "min-h-0",
+            )}
+          >
             {filteredGroups.length === 0 ? (
               <div className="px-3 py-4 text-center text-sm text-gray-500">
-                No results found
+                {noResultsLabel}
               </div>
             ) : (
               filteredGroups.map((group) => {
@@ -200,16 +228,17 @@ export function HierarchicalSingleSelect({
                       {hasChildren && (
                         <button
                           type="button"
-                          className="flex-shrink-0 w-4"
+                          className="w-4 shrink-0 rounded-sm focus-visible:outline-2 focus-visible:outline-un-blue"
                           aria-label={toggleLabel(isExpanded, group.label)}
                           aria-expanded={isExpanded}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (hasChildren) toggleExpanded(group.id, e);
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            toggleExpanded(group.id, event);
                           }}
                         >
                           {hasChildren && (
                             <ChevronRightIcon
+                              aria-hidden
                               className={cn(
                                 "h-4 w-4 text-gray-400 transition-transform duration-200 hover:text-gray-600",
                                 isExpanded && "rotate-90",
@@ -221,8 +250,9 @@ export function HierarchicalSingleSelect({
 
                       <button
                         type="button"
-                        className="flex min-w-0 flex-1 items-center gap-2 py-2 text-start"
                         aria-pressed={isGroupSelected}
+                        title={group.label}
+                        className="flex min-w-0 flex-1 items-center gap-2 rounded-sm py-2 text-start focus-visible:outline-2 focus-visible:outline-un-blue"
                         onClick={() => selectItem(group.id)}
                       >
                         {/* Color indicator */}
@@ -262,8 +292,10 @@ export function HierarchicalSingleSelect({
                           <button
                             type="button"
                             key={child}
+                            aria-pressed={isChildSelected}
+                            title={child}
                             className={cn(
-                              "flex w-full items-center gap-2 pl-10 pr-3 py-1.5 text-left transition-colors",
+                              "flex w-full items-center gap-2 ps-10 pe-3 py-1.5 text-start transition-colors focus-visible:outline-2 focus-visible:outline-un-blue",
                               isChildSelected
                                 ? "bg-secondary"
                                 : "hover:bg-muted",
@@ -288,6 +320,16 @@ export function HierarchicalSingleSelect({
               })
             )}
           </div>
+          {footer && (
+            <div
+              className={cn(
+                typography.caption,
+                "shrink-0 border-t border-border px-3 py-2",
+              )}
+            >
+              {footer}
+            </div>
+          )}
         </PopoverContent>
       </Popover>
     </div>
