@@ -402,6 +402,13 @@ function NavGroup({
   currentHref?: string;
 }) {
   const [open, setOpen] = React.useState(false);
+  // The panel starts at the button; at the end where it would not fit.
+  const [alignEnd, setAlignEnd] = React.useState(false);
+  React.useLayoutEffect(() => {
+    if (!open || !root.current) return;
+    const left = root.current.getBoundingClientRect().left;
+    setAlignEnd(left + 320 > window.innerWidth - 16);
+  }, [open]);
   const panelId = React.useId();
   const root = React.useRef<HTMLDivElement>(null);
   const toggle = React.useRef<HTMLButtonElement>(null);
@@ -490,7 +497,11 @@ function NavGroup({
       <div
         id={panelId}
         hidden={!open}
-        className="absolute end-0 top-full z-50 w-80 rounded-b-md border border-border bg-popover p-2 text-popover-foreground shadow-lg"
+        className={cn(
+          "absolute top-full z-50 w-80",
+          alignEnd ? "end-0" : "start-0",
+          "rounded-b-md border border-border bg-popover p-2 text-popover-foreground shadow-lg",
+        )}
       >
         {item.description && (
           <p className="px-2 pt-1 pb-2 text-xs text-muted-foreground">

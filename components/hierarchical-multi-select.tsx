@@ -471,6 +471,7 @@ export function HierarchicalMultiSelect({
                                 <OptionCheck
                                   checked={selected.has(subgroup.id)}
                                   bgColor={group.bgColor}
+                                  color={getItemColor?.(subgroup.id)}
                                 />
                               </button>
 
@@ -499,6 +500,7 @@ export function HierarchicalMultiSelect({
                                   <OptionCheck
                                     checked={selected.has(child)}
                                     bgColor={group.bgColor}
+                                    color={getItemColor?.(child)}
                                   />
                                   <span className="flex-1 min-w-0 text-sm truncate">
                                     {child}
@@ -523,6 +525,7 @@ export function HierarchicalMultiSelect({
                           <OptionCheck
                             checked={selected.has(child)}
                             bgColor={group.bgColor}
+                            color={getItemColor?.(child)}
                           />
                           <span className="flex-1 min-w-0 text-sm truncate">
                             {child}
