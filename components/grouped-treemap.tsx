@@ -16,7 +16,12 @@ import {
 } from "../lib/grouped-treemap-layout";
 import { typography } from "../lib/typography";
 import { cn } from "../lib/utils";
-import { RankedDetailList, type RankedDetailItem } from "./ranked-detail-list";
+import {
+  RankedDetailList,
+  type RankedDetailFilter,
+  type RankedDetailItem,
+  type RankedDetailListLabels,
+} from "./ranked-detail-list";
 import { SegmentedControl } from "./segmented-control";
 import { ChartHeader } from "./chart-header";
 import { SearchInput } from "./search-input";
@@ -74,6 +79,8 @@ export interface GroupedTreemapLeaf<TLeaf = unknown, TSegment = unknown> {
   listLabel?: string;
   listNote?: string;
   listValueLabel?: string;
+  /** Other names that the list filter also matches, such as acronyms. */
+  keywords?: readonly string[];
   value: number;
   /** Printed value label when layout uses a common converted area scale. */
   valueLabel?: string;
@@ -187,6 +194,21 @@ const DEFAULT_VIEW_LABELS: Required<GroupedTreemapViewLabels> = {
   showAll: "Show all",
 };
 
+/** Options of the List view (see `RankedDetailList`). */
+export interface GroupedTreemapListOptions {
+  /** Rows before "Show more". `null` shows all rows, so that find sees them. */
+  pageSize?: number | null;
+  /** Heading level of group names in the list. */
+  headingLevel?: 2 | 3 | 4 | 5;
+  /** Show each row's rank by amount. */
+  rank?: boolean;
+  /** Show each row's share of the list total. */
+  share?: boolean;
+  /** A "Filter this list" field above the list. */
+  filter?: RankedDetailFilter;
+  labels?: RankedDetailListLabels;
+}
+
 export interface GroupedTreemapSummary {
   key: string;
   label: string;
@@ -279,6 +301,8 @@ export interface GroupedTreemapProps<
   viewControlPlacement?: "toolbar" | "start";
   /** Filtered records without chart geometry, such as nonpositive amounts. */
   additionalListItems?: readonly RankedDetailItem[];
+  /** Options of the List view: all rows, headings, rank, share, filter. */
+  listOptions?: GroupedTreemapListOptions;
   footer?: React.ReactNode;
   /**
    * Height in pixels of a label band above each row (name, total, colour
@@ -685,6 +709,7 @@ export function GroupedTreemap<
   rowLabelSpace = 0,
   otherRowsLabel = (count) => `Other (${count})`,
   otherRows = "zoom",
+  listOptions,
   showRowLabels = true,
   selectedId,
   zoomable = true,
@@ -1005,6 +1030,7 @@ export function GroupedTreemap<
               id: layoutLeafKey(row.key, subgroup.key, leaf.key),
               label: leaf.listLabel ?? leaf.label,
               description: leaf.listNote,
+              keywords: leaf.keywords,
               amount: leaf.value,
               value: leaf.listValueLabel ?? leaf.valueLabel ?? formatValue(leaf.value),
               weight,
@@ -1101,6 +1127,7 @@ export function GroupedTreemap<
             label={viewLabels.listName}
             items={listRows ? listItems : [...listItems, ...additionalListItems]}
             empty={emptyContent}
+            {...listOptions}
           />
         </>
       ) : (

@@ -1,10 +1,21 @@
 "use client";
 
-import { useId, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type HTMLAttributes,
+  type ReactNode,
+} from "react";
 import { ChevronDownIcon } from "lucide-react";
 import { FinancialPanelBar } from "./financial-panel-parts";
+import { SearchInput } from "./search-input";
 import { cn } from "../lib/utils";
 import { typography } from "../lib/typography";
+import { foldForFilter, formatShare, rankItems } from "../lib/ranked-list";
+
+export { foldForFilter, formatShare, rankItems };
 
 interface ListGroup {
   key: string;
@@ -23,7 +34,55 @@ export interface RankedDetailItem {
   color?: string;
   group?: ListGroup;
   subgroup?: ListGroup;
+  /** Other names that the list filter also matches, such as acronyms. */
+  keywords?: readonly string[];
   onOpen?: () => void;
+}
+
+/**
+ * A text field above the list that narrows it to matching rows. The value is
+ * controlled, so that a page can keep it in its URL.
+ */
+export interface RankedDetailFilter {
+  value: string;
+  onChange: (value: string) => void;
+  /** Accessible name of the field, such as "Filter this list". */
+  label: string;
+  placeholder?: string;
+  /** Show the field only for lists with at least this many rows. */
+  minItems?: number;
+  /**
+   * Whether a row matches. `query` is trimmed, lower case and without
+   * diacritics. Default: the label, description or a keyword contains it,
+   * with the same folding.
+   */
+  matches?: (item: RankedDetailItem, query: string) => boolean;
+}
+
+export interface RankedDetailListLabels {
+  /** Screen-reader text for the rank of a row. */
+  rank?: (rank: number, total: number) => string;
+  /** The share of a row in the list total, such as "3.2%". */
+  share?: (percent: string) => string;
+  /** The live count beside the filter. */
+  count?: (shown: number, total: number) => string;
+  showMore?: (remaining: number) => string;
+  showLess?: string;
+}
+
+const DEFAULT_LABELS: Required<RankedDetailListLabels> = {
+  rank: (rank, total) => `Rank ${rank} of ${total}`,
+  share: (percent) => percent,
+  count: (shown, total) =>
+    shown === total ? `${total} rows` : `${shown} of ${total} rows`,
+  showMore: (remaining) => `Show more (${remaining} remaining)`,
+  showLess: "Show less",
+};
+
+function defaultMatches(item: RankedDetailItem, query: string) {
+  return [item.label, item.description ?? "", ...(item.keywords ?? [])].some(
+    (text) => foldForFilter(text).includes(query),
+  );
 }
 
 function groupItems(
@@ -57,7 +116,66 @@ function groupItems(
   );
 }
 
-const pageSize = 20;
+/**
+ * The content of a group. In a full list, a collapsed group stays in the page
+ * with `hidden="until-found"`, so that the browser's find opens the group when
+ * a row inside matches (browsers without support hide it as before). In a
+ * paged list, a collapsed group is plain `hidden`.
+ */
+function GroupContent({
+  as: Element = "div",
+  collapsed,
+  findable,
+  onReveal,
+  ...props
+}: {
+  as?: "div" | "ol";
+  collapsed: boolean;
+  findable: boolean;
+  onReveal: () => void;
+} & HTMLAttributes<HTMLElement>) {
+  const ref = useRef<HTMLElement | null>(null);
+  const reveal = useRef(onReveal);
+  useEffect(() => {
+    reveal.current = onReveal;
+  });
+  useEffect(() => {
+    const element = ref.current;
+    if (!element || !findable) return;
+    if (collapsed) element.setAttribute("hidden", "until-found");
+    else element.removeAttribute("hidden");
+  }, [collapsed, findable]);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element || !findable) return;
+    const onBeforeMatch = () => reveal.current();
+    element.addEventListener("beforematch", onBeforeMatch);
+    return () => element.removeEventListener("beforematch", onBeforeMatch);
+  }, [findable]);
+  return (
+    <Element
+      ref={(element: HTMLElement | null) => {
+        ref.current = element;
+      }}
+      hidden={findable ? undefined : collapsed}
+      {...props}
+    />
+  );
+}
+
+function GroupHeading({
+  level,
+  children,
+}: {
+  level?: number;
+  children: ReactNode;
+}) {
+  if (!level) return <>{children}</>;
+  const Heading = `h${Math.min(6, Math.max(2, level))}` as "h2";
+  return <Heading className="m-0 sm:col-span-full">{children}</Heading>;
+}
+
+const defaultPageSize = 20;
 // Share intrinsic label/value widths through nested groups; bars take the rest.
 const columnLayout = "sm:col-span-full sm:grid sm:grid-cols-subgrid";
 const textAction =
@@ -71,12 +189,34 @@ export function RankedDetailList({
       No records match the selected filters.
     </p>
   ),
+  pageSize = defaultPageSize,
+  headingLevel,
+  rank: showRank = false,
+  share: showShare = false,
+  filter,
+  labels: labelOverrides,
 }: {
   label: string;
   items: readonly RankedDetailItem[];
   empty?: ReactNode;
+  /** Rows before "Show more". `null` shows all rows, so that find sees them. */
+  pageSize?: number | null;
+  /**
+   * Heading level of the group names (subgroups one level lower), so that
+   * screen-reader users can move between groups. Default: no headings.
+   */
+  headingLevel?: 2 | 3 | 4 | 5;
+  /** Show each row's rank by amount among all rows. */
+  rank?: boolean;
+  /** Show each row's share of the positive list total. */
+  share?: boolean;
+  filter?: RankedDetailFilter;
+  labels?: RankedDetailListLabels;
 }) {
-  const [limit, setLimit] = useState(pageSize);
+  const labels = { ...DEFAULT_LABELS, ...labelOverrides };
+  const pageLimit = pageSize ?? Number.POSITIVE_INFINITY;
+  const paged = Number.isFinite(pageLimit);
+  const [limit, setLimit] = useState(pageLimit);
   const [collapsed, setCollapsed] = useState<{
     itemsKey: string;
     keys: ReadonlySet<string>;
@@ -84,24 +224,60 @@ export function RankedDetailList({
   const list = useRef<HTMLDivElement>(null);
   const more = useRef<HTMLButtonElement>(null);
   const id = useId();
+
+  const showFilter = !!filter && items.length >= (filter.minItems ?? 0);
+  const query = showFilter ? foldForFilter(filter.value) : "";
+  const matches = filter?.matches ?? defaultMatches;
+  const shownItems = query
+    ? items.filter((item) => matches(item, query))
+    : items;
+  const ranks = showRank || showShare ? rankItems(items) : null;
+
   // New search/filter results start expanded so matching records stay visible.
   const itemsKey = JSON.stringify(
-    items.map((item) => [item.group?.key, item.subgroup?.key, item.id]),
+    shownItems.map((item) => [item.group?.key, item.subgroup?.key, item.id]),
   );
   const collapsedKeys =
     collapsed.itemsKey === itemsKey ? collapsed.keys : new Set<string>();
-  const toggleGroup = (key: string) => {
+  const setGroupCollapsed = (key: string, value: boolean) => {
     setCollapsed((current) => {
       const keys = new Set(current.itemsKey === itemsKey ? current.keys : []);
-      if (keys.has(key)) keys.delete(key);
-      else keys.add(key);
+      if (value) keys.add(key);
+      else keys.delete(key);
       return { itemsKey, keys };
     });
   };
+  const toggleGroup = (key: string) =>
+    setGroupCollapsed(key, !collapsedKeys.has(key));
 
-  if (!items.length) return empty;
+  const filterField = showFilter && (
+    <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+      <div className="w-full sm:w-72">
+        <SearchInput
+          aria-label={filter.label}
+          placeholder={filter.placeholder ?? filter.label}
+          value={filter.value}
+          onChange={(event) => filter.onChange(event.currentTarget.value)}
+          showClear
+          onClear={() => filter.onChange("")}
+          aria-controls={id}
+        />
+      </div>
+      <p role="status" className={cn(typography.caption, "tabular-nums")}>
+        {labels.count(shownItems.length, items.length)}
+      </p>
+    </div>
+  );
 
-  const ranked = groupItems(items, "group").map(([key, group]) => ({
+  if (!shownItems.length)
+    return (
+      <>
+        {filterField}
+        {empty}
+      </>
+    );
+
+  const ranked = groupItems(shownItems, "group").map(([key, group]) => ({
     key,
     label: group.label,
     color: group.color,
@@ -133,6 +309,7 @@ export function RankedDetailList({
 
   return (
     <>
+      {filterField}
       <div
         ref={list}
         id={id}
@@ -153,40 +330,45 @@ export function RankedDetailList({
               aria-label={group.label}
             >
               {group.label && (
-                <button
-                  type="button"
-                  data-ranked-list-group-heading=""
-                  aria-expanded={!groupCollapsed}
-                  aria-controls={groupContentId}
-                  onClick={() => toggleGroup(groupKey)}
-                  className={cn(
-                    typography.subTitle,
-                    "sm:col-span-full flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 border-s-4 px-3 py-3 text-start hover:brightness-95 focus-visible:outline-2 focus-visible:outline-un-blue",
-                  )}
-                  style={{
-                    borderInlineStartColor:
-                      group.color ?? "var(--color-border)",
-                    backgroundColor: group.color
-                      ? `color-mix(in srgb, ${group.color} 8%, var(--color-background))`
-                      : "var(--color-muted)",
-                  }}
-                >
-                  <span className="min-w-0 break-words">{group.label}</span>
-                  <ChevronDownIcon
-                    aria-hidden="true"
+                <GroupHeading level={headingLevel}>
+                  <button
+                    type="button"
+                    data-ranked-list-group-heading=""
+                    aria-expanded={!groupCollapsed}
+                    aria-controls={groupContentId}
+                    onClick={() => toggleGroup(groupKey)}
                     className={cn(
-                      "size-4 shrink-0",
-                      groupCollapsed && "-rotate-90 rtl:rotate-90",
+                      typography.subTitle,
+                      "sm:col-span-full flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 border-s-4 px-3 py-3 text-start hover:brightness-95 focus-visible:outline-2 focus-visible:outline-un-blue",
                     )}
-                  />
-                </button>
+                    style={{
+                      borderInlineStartColor:
+                        group.color ?? "var(--color-border)",
+                      backgroundColor: group.color
+                        ? `color-mix(in srgb, ${group.color} 8%, var(--color-background))`
+                        : "var(--color-muted)",
+                    }}
+                  >
+                    <span className="min-w-0 break-words">{group.label}</span>
+                    <ChevronDownIcon
+                      aria-hidden="true"
+                      className={cn(
+                        "size-4 shrink-0",
+                        groupCollapsed && "-rotate-90 rtl:rotate-90",
+                      )}
+                    />
+                  </button>
+                </GroupHeading>
               )}
-              <div
+              <GroupContent
                 id={groupContentId}
-                hidden={groupCollapsed}
+                collapsed={groupCollapsed}
+                findable={!paged}
+                onReveal={() => setGroupCollapsed(groupKey, false)}
                 className={cn(
                   !groupCollapsed && columnLayout,
-                  group.label && "ms-3 border-s ps-1 max-[359px]:ms-1.5 sm:ms-4 sm:ps-2",
+                  group.label &&
+                    "ms-3 border-s ps-1 max-[359px]:ms-1.5 sm:ms-4 sm:ps-2",
                 )}
                 style={
                   group.color
@@ -196,7 +378,7 @@ export function RankedDetailList({
                     : undefined
                 }
               >
-                {!groupCollapsed &&
+                {(!groupCollapsed || !paged) &&
                   group.subgroups.map((subgroup, subgroupIndex) => {
                     if (remaining <= 0) return null;
                     const subgroupKey = JSON.stringify([
@@ -205,9 +387,12 @@ export function RankedDetailList({
                     ]);
                     const subgroupCollapsed = collapsedKeys.has(subgroupKey);
                     const subgroupContentId = `${groupContentId}-subgroup-${subgroupIndex}`;
-                    const visible = subgroupCollapsed
-                      ? []
-                      : subgroup.items.slice(0, remaining);
+                    // A paged list leaves collapsed rows out; a full list
+                    // keeps them, hidden until found.
+                    const visible =
+                      paged && subgroupCollapsed
+                        ? []
+                        : subgroup.items.slice(0, remaining);
                     remaining -= visible.length;
                     return (
                       <div
@@ -217,32 +402,43 @@ export function RankedDetailList({
                         className={cn(columnLayout, subgroup.label && "pt-3")}
                       >
                         {subgroup.label && (
-                          <button
-                            type="button"
-                            data-ranked-list-subgroup-heading=""
-                            aria-expanded={!subgroupCollapsed}
-                            aria-controls={subgroupContentId}
-                            onClick={() => toggleGroup(subgroupKey)}
-                            className={cn(
-                              typography.body,
-                              "sm:col-span-full flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 border-b bg-muted/50 px-3 py-2 text-start font-medium hover:bg-muted focus-visible:outline-2 focus-visible:outline-un-blue",
-                            )}
+                          <GroupHeading
+                            level={headingLevel ? headingLevel + 1 : undefined}
                           >
-                            <span className="min-w-0 break-words">
-                              {subgroup.label}
-                            </span>
-                            <ChevronDownIcon
-                              aria-hidden="true"
+                            <button
+                              type="button"
+                              data-ranked-list-subgroup-heading=""
+                              aria-expanded={!subgroupCollapsed}
+                              aria-controls={subgroupContentId}
+                              onClick={() => toggleGroup(subgroupKey)}
                               className={cn(
-                                "size-4 shrink-0",
-                                subgroupCollapsed && "-rotate-90 rtl:rotate-90",
+                                typography.body,
+                                "sm:col-span-full flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 border-b bg-muted/50 px-3 py-2 text-start font-medium hover:bg-muted focus-visible:outline-2 focus-visible:outline-un-blue",
                               )}
-                            />
-                          </button>
+                            >
+                              <span className="min-w-0 break-words">
+                                {subgroup.label}
+                              </span>
+                              <ChevronDownIcon
+                                aria-hidden="true"
+                                className={cn(
+                                  "size-4 shrink-0",
+                                  subgroupCollapsed &&
+                                    "-rotate-90 rtl:rotate-90",
+                                )}
+                              />
+                            </button>
+                          </GroupHeading>
                         )}
-                        <ol
+                        <GroupContent
+                          as="ol"
                           id={subgroupContentId}
-                          hidden={subgroupCollapsed}
+                          collapsed={subgroupCollapsed}
+                          findable={!paged}
+                          onReveal={() => {
+                            setGroupCollapsed(subgroupKey, false);
+                            setGroupCollapsed(groupKey, false);
+                          }}
                           role="list"
                           aria-label={subgroup.label ?? group.label ?? label}
                           className={cn(
@@ -257,6 +453,7 @@ export function RankedDetailList({
                             const percent =
                               (Math.max(0, item.amount) / max) * 100;
                             const color = item.color ?? "var(--color-un-blue)";
+                            const position = ranks?.get(item.id);
                             return (
                               <li key={item.id} className={columnLayout}>
                                 <Element
@@ -273,13 +470,34 @@ export function RankedDetailList({
                                 >
                                   {/* Narrow nested lists: the amount wraps below
                                       the name rather than squeezing it. */}
-                                  <span className="min-w-[min(7rem,100%)] flex-1 break-words">
-                                    <span className="block">{item.label}</span>
-                                    {item.description && (
-                                      <span className="block text-xs text-muted-foreground">
-                                        {item.description}
+                                  <span className="flex min-w-[min(7rem,100%)] flex-1 items-baseline gap-2 break-words">
+                                    {showRank && position && (
+                                      <span
+                                        data-ranked-list-rank=""
+                                        className="min-w-6 shrink-0 text-end text-xs text-muted-foreground tabular-nums"
+                                      >
+                                        <span aria-hidden="true">
+                                          {position.rank}
+                                        </span>
+                                        <span className="sr-only">
+                                          {labels.rank(
+                                            position.rank,
+                                            items.length,
+                                          )}
+                                          :{" "}
+                                        </span>
                                       </span>
                                     )}
+                                    <span className="min-w-0">
+                                      <span className="block">
+                                        {item.label}
+                                      </span>
+                                      {item.description && (
+                                        <span className="block text-xs text-muted-foreground">
+                                          {item.description}
+                                        </span>
+                                      )}
+                                    </span>
                                   </span>
                                   <span
                                     aria-hidden="true"
@@ -292,21 +510,31 @@ export function RankedDetailList({
                                   </span>
                                   <span className="w-1/5 max-w-28 min-w-14 shrink-0 text-end font-medium break-words tabular-nums sm:w-auto sm:max-w-none">
                                     {item.value}
+                                    {showShare && position?.share != null && (
+                                      <span
+                                        data-ranked-list-share=""
+                                        className="block text-xs font-normal text-muted-foreground"
+                                      >
+                                        {labels.share(
+                                          formatShare(position.share),
+                                        )}
+                                      </span>
+                                    )}
                                   </span>
                                 </Element>
                               </li>
                             );
                           })}
-                        </ol>
+                        </GroupContent>
                       </div>
                     );
                   })}
-              </div>
+              </GroupContent>
             </div>
           );
         })}
       </div>
-      {(expandedItemCount > pageSize || limit > pageSize) && (
+      {paged && (expandedItemCount > pageLimit || limit > pageLimit) && (
         <div className="mt-1 flex flex-wrap gap-x-4">
           {expandedItemCount > limit && (
             <button
@@ -315,7 +543,7 @@ export function RankedDetailList({
               aria-controls={id}
               className={textAction}
               onClick={() => {
-                setLimit(limit + pageSize);
+                setLimit(limit + pageLimit);
                 requestAnimationFrame(() =>
                   list.current
                     ?.querySelectorAll<HTMLElement>("[data-ranked-list-item]")
@@ -323,16 +551,16 @@ export function RankedDetailList({
                 );
               }}
             >
-              Show more ({expandedItemCount - limit} remaining)
+              {labels.showMore(expandedItemCount - limit)}
             </button>
           )}
-          {limit > pageSize && (
+          {limit > pageLimit && (
             <button
               type="button"
               aria-controls={id}
               className={textAction}
               onClick={() => {
-                setLimit(pageSize);
+                setLimit(pageLimit);
                 requestAnimationFrame(() =>
                   (
                     more.current ??
@@ -341,7 +569,7 @@ export function RankedDetailList({
                 );
               }}
             >
-              Show less
+              {labels.showLess}
             </button>
           )}
         </div>

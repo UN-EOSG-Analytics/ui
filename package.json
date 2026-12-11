@@ -28,6 +28,7 @@
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build",
     "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.test.mjs",
     "test:formatting": "node --test tests/number-formatting.test.mjs"
   },
   "peerDependencies": {
