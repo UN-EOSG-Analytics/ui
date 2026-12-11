@@ -195,6 +195,7 @@ export function RankedDetailList({
   share: showShare = false,
   filter,
   labels: labelOverrides,
+  rankAmong,
 }: {
   label: string;
   items: readonly RankedDetailItem[];
@@ -212,6 +213,11 @@ export function RankedDetailList({
   share?: boolean;
   filter?: RankedDetailFilter;
   labels?: RankedDetailListLabels;
+  /**
+   * Rows that rank and share are computed among, when `items` is a part of a
+   * longer list. Default: `items`.
+   */
+  rankAmong?: readonly Pick<RankedDetailItem, "id" | "amount">[];
 }) {
   const labels = { ...DEFAULT_LABELS, ...labelOverrides };
   const pageLimit = pageSize ?? Number.POSITIVE_INFINITY;
@@ -231,7 +237,8 @@ export function RankedDetailList({
   const shownItems = query
     ? items.filter((item) => matches(item, query))
     : items;
-  const ranks = showRank || showShare ? rankItems(items) : null;
+  const rankBase = rankAmong ?? items;
+  const ranks = showRank || showShare ? rankItems(rankBase) : null;
 
   // New search/filter results start expanded so matching records stay visible.
   const itemsKey = JSON.stringify(
@@ -482,7 +489,7 @@ export function RankedDetailList({
                                         <span className="sr-only">
                                           {labels.rank(
                                             position.rank,
-                                            items.length,
+                                            rankBase.length,
                                           )}
                                           :{" "}
                                         </span>

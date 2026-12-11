@@ -743,6 +743,7 @@ export function GroupedTreemap<
   }, []);
   const showList = view === "list" && !hideList;
   /** `otherRows: "list"`: the merged rows that the list shows alone. */
+  const listCaption = React.useRef<HTMLSpanElement>(null);
   const [listRows, setListRows] = React.useState<{
     label: string;
     keys: readonly string[];
@@ -1018,11 +1019,9 @@ export function GroupedTreemap<
     [formatValue, renderTooltip, interactiveTooltip],
   );
 
-  const listItems = showList
+  const allListItems: RankedDetailItem[] = showList
     ? normalized.flatMap((row) =>
-        listRows && !listRows.keys.includes(row.key)
-          ? []
-          : row.subgroups.flatMap((subgroup) =>
+          row.subgroups.flatMap((subgroup) =>
           subgroup.leaves.flatMap((leaf) => {
             const weight = leaf.layoutValue ?? leaf.value;
             if (!Number.isFinite(leaf.value) || !Number.isFinite(weight) || weight <= 0) return [];
@@ -1048,6 +1047,9 @@ export function GroupedTreemap<
         ),
       )
     : [];
+  const listItems = listRows
+    ? allListItems.filter((item) => listRows.keys.includes(item.group?.key ?? ""))
+    : allListItems;
   const viewAtStart = viewControlPlacement === "start" && !hideHeader;
   const viewControl = !hideList && (
     <SegmentedControl
@@ -1115,7 +1117,13 @@ export function GroupedTreemap<
         <>
           {listRows && (
             <p className={cn(typography.caption, "mb-2 flex flex-wrap items-center gap-x-3 gap-y-1")}>
-              <span>{viewLabels.showingOnly(listRows.label)}</span>
+              <span
+                ref={listCaption}
+                tabIndex={-1}
+                className="scroll-mt-24 focus-visible:outline-none"
+              >
+                {viewLabels.showingOnly(listRows.label)}
+              </span>
               <button
                 type="button"
                 onClick={() => setListRows(null)}
@@ -1130,6 +1138,9 @@ export function GroupedTreemap<
             items={listRows ? listItems : [...listItems, ...additionalListItems]}
             empty={emptyContent}
             {...listOptions}
+            rankAmong={
+              listRows ? [...allListItems, ...additionalListItems] : undefined
+            }
           />
         </>
       ) : (
@@ -1292,6 +1303,11 @@ export function GroupedTreemap<
                                 keys: members.map((member) => member.key),
                               });
                               setView("list");
+                              // The list is shorter than the chart: show its
+                              // caption and move focus there.
+                              requestAnimationFrame(() =>
+                                listCaption.current?.focus(),
+                              );
                             },
                           }
                         : {})}
