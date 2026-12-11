@@ -1030,7 +1030,9 @@ export function GroupedTreemap<
               id: layoutLeafKey(row.key, subgroup.key, leaf.key),
               label: leaf.listLabel ?? leaf.label,
               description: leaf.listNote,
-              keywords: leaf.keywords,
+              keywords: leaf.fullLabel
+                ? [leaf.fullLabel, ...(leaf.keywords ?? [])]
+                : leaf.keywords,
               amount: leaf.value,
               value: leaf.listValueLabel ?? leaf.valueLabel ?? formatValue(leaf.value),
               weight,
