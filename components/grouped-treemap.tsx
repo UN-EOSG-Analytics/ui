@@ -182,6 +182,12 @@ export interface GroupedTreemapViewLabels {
   showingOnly?: (label: string) => string;
   /** `otherRows: "list"`: the button that shows all rows again. */
   showAll?: string;
+  /**
+   * The cue in the enlarged copy of a small tile that opens details. The copy
+   * follows the pointer and cannot be clicked, so it says to click the tile
+   * instead of showing the arrow of large tiles.
+   */
+  magnifiedOpen?: string;
 }
 
 const DEFAULT_VIEW_LABELS: Required<GroupedTreemapViewLabels> = {
@@ -192,6 +198,7 @@ const DEFAULT_VIEW_LABELS: Required<GroupedTreemapViewLabels> = {
   openInList: (label) => `Show ${label} in the list`,
   showingOnly: (label) => `Showing ${label}`,
   showAll: "Show all",
+  magnifiedOpen: "Click to see details",
 };
 
 /** Options of the List view (see `RankedDetailList`). */
@@ -493,6 +500,8 @@ function TileArrow({ className, color }: { className?: string; color?: string })
 
 interface MagnifiedLeaf {
   key: string;
+  /** The tile opens details on click. */
+  opens: boolean;
   /** Viewport point the preview sits above: the pointer, or the focused tile. */
   anchor: { x: number; y: number };
   name: string;
@@ -505,7 +514,14 @@ interface MagnifiedLeaf {
  * A larger copy of a small tile, shown above the pointer like a tooltip, so
  * the pointer and the tiles around it stay visible.
  */
-function MagnifiedTile({ leaf }: { leaf: MagnifiedLeaf }) {
+function MagnifiedTile({
+  leaf,
+  openLabel,
+}: {
+  leaf: MagnifiedLeaf;
+  /** Shown when the tile opens details; the copy itself is not clickable. */
+  openLabel?: string;
+}) {
   const ref = React.useRef<HTMLDivElement>(null);
   const [height, setHeight] = React.useState<number | null>(null);
   React.useLayoutEffect(() => {
@@ -552,11 +568,11 @@ function MagnifiedTile({ leaf }: { leaf: MagnifiedLeaf }) {
         visibility: height === null ? "hidden" : undefined,
       }}
     >
-      <span className="flex items-start justify-between gap-2">
-        <span className="min-w-0 font-semibold break-words">{leaf.name}</span>
-        <TileArrow color={leaf.color} className="-me-0.5 -mt-0.5" />
-      </span>
+      <span className="min-w-0 font-semibold break-words">{leaf.name}</span>
       <span className="tabular-nums">{leaf.value}</span>
+      {openLabel && (
+        <span className="mt-0.5 opacity-80">{openLabel}</span>
+      )}
     </div>,
     document.body,
   );
@@ -1594,6 +1610,7 @@ export function GroupedTreemap<
                               hoverMode === "magnify"
                                 ? {
                                     key: leafLayout.key,
+                                    opens: Boolean(leaf.onActivate),
                                     anchor,
                                     name: fullName,
                                     value:
@@ -1847,7 +1864,14 @@ export function GroupedTreemap<
                 </section>
               );
             })}
-        {magnifiedLeaf && <MagnifiedTile leaf={magnifiedLeaf} />}
+        {magnifiedLeaf && (
+          <MagnifiedTile
+            leaf={magnifiedLeaf}
+            openLabel={
+              magnifiedLeaf.opens ? viewLabels.magnifiedOpen : undefined
+            }
+          />
+        )}
       </div>
       )}
       {sources?.length ? (
