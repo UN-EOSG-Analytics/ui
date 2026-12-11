@@ -47,7 +47,7 @@ export function FinancialBreakdownRow({
             )}
           >
             {onToggle ? (
-              <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-secondary text-muted-foreground group-hover:bg-muted group-hover:text-foreground">
+              <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-un-blue/10 text-un-blue group-hover:bg-un-blue group-hover:text-un-white">
                 <ChevronRight
                   aria-hidden="true"
                   className={cn(
