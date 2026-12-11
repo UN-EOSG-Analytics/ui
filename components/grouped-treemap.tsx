@@ -248,6 +248,15 @@ export interface GroupedTreemapSearch {
   onChange: (value: string) => void;
   label: string;
   placeholder?: string;
+  /**
+   * "filter" (default) removes the tiles that do not match, so the layout
+   * changes and a match can grow to fill the chart. "highlight" keeps the
+   * layout: matching tiles stay as they are, the others fade, and the
+   * summary line counts the matches. The List view filters in both modes.
+   */
+  mode?: "filter" | "highlight";
+  /** `mode: "highlight"`: the match count, such as "3 matches". */
+  matchesLabel?: (count: number) => string;
   predicate?: (
     leafLabel: string,
     subgroupLabel: string,
@@ -788,10 +797,29 @@ export function GroupedTreemap<
       key === undefined || current?.key === key ? null : current,
     );
   }, []);
+  const highlightSearch = search?.mode === "highlight";
   const normalized = React.useMemo(
-    () => normalizeRows(rows, search),
-    [rows, search],
+    () => normalizeRows(rows, highlightSearch ? undefined : search),
+    [rows, search, highlightSearch],
   );
+  // Highlight mode: the chart keeps all tiles; the list and the match set
+  // come from the filtered rows.
+  const searched = React.useMemo(
+    () => (highlightSearch ? normalizeRows(rows, search) : normalized),
+    [rows, search, highlightSearch, normalized],
+  );
+  const searchMatches = React.useMemo(() => {
+    if (!highlightSearch || !search?.value.trim()) return null;
+    return new Set(
+      searched.flatMap((row) =>
+        row.subgroups.flatMap((subgroup) =>
+          subgroup.leaves.map((leaf) =>
+            layoutLeafKey(row.key, subgroup.key, leaf.key),
+          ),
+        ),
+      ),
+    );
+  }, [highlightSearch, search, searched]);
   const dataKey = React.useMemo(
     () =>
       JSON.stringify(
@@ -1057,7 +1085,7 @@ export function GroupedTreemap<
   );
 
   const allListItems: RankedDetailItem[] = showList
-    ? normalized.flatMap((row) =>
+    ? searched.flatMap((row) =>
           row.subgroups.flatMap((subgroup) =>
           subgroup.leaves.flatMap((leaf) => {
             const weight = leaf.layoutValue ?? leaf.value;
@@ -1154,6 +1182,20 @@ export function GroupedTreemap<
               }
             />
             {secondaryControls}
+            {searchMatches !== null && (
+              <p
+                role="status"
+                className={cn(typography.caption, "mt-2 text-muted-foreground")}
+              >
+                {(search?.matchesLabel ??
+                  ((count: number) =>
+                    count === 0
+                      ? "No matches"
+                      : `${count} ${count === 1 ? "match" : "matches"} highlighted`))(
+                  searchMatches.size,
+                )}
+              </p>
+            )}
           </>
         )
       }
@@ -1544,7 +1586,13 @@ export function GroupedTreemap<
                           const Element = leaf.onActivate ? "button" : "div";
                           const selected =
                             hasSelection && leaf.key === selectedId;
-                          const dimmed = hasSelection && !selected;
+                          const searchMiss =
+                            searchMatches !== null &&
+                            !searchMatches.has(leafLayout.key);
+                          const searchHit =
+                            searchMatches !== null && !searchMiss;
+                          const dimmed =
+                            (hasSelection && !selected) || searchMiss;
                           const descriptionId = `${componentId}-${encodeURIComponent(row.key)}-${encodeURIComponent(subgroup.key)}-${encodeURIComponent(leaf.key)}`;
                           const canShowLabel =
                             leafLayout.rect.width >
@@ -1713,6 +1761,9 @@ export function GroupedTreemap<
                                 leaf.onActivate &&
                                   treemapTileInteractionClassName,
                                 selected && "z-10",
+                                searchHit &&
+                                  "z-10 shadow-[inset_0_0_0_3px_var(--color-un-black)]",
+                                searchMiss && "opacity-60",
                               )}
                               style={{
                                 ...rectStyle(leafLayout.rect),
@@ -1736,7 +1787,11 @@ export function GroupedTreemap<
                                 )}
                                 style={{
                                   backgroundColor: tileColor,
-                                  opacity: dimmed ? 0.55 : undefined,
+                                  opacity: searchMiss
+                                    ? 0.35
+                                    : dimmed
+                                      ? 0.55
+                                      : undefined,
                                 }}
                               >
                                 {segmentDenominator > 0 &&
