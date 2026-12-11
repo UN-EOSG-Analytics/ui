@@ -744,9 +744,11 @@ export function GroupedTreemap<
   const showList = view === "list" && !hideList;
   /** `otherRows: "list"`: the merged rows that the list shows alone. */
   const listCaption = React.useRef<HTMLSpanElement>(null);
-  const [listRows, setListRows] = React.useState<{
+  const [listRowsState, setListRows] = React.useState<{
     label: string;
     keys: readonly string[];
+    /** The data the subset was taken from; other data drops the subset. */
+    dataKey: string;
   } | null>(null);
   const [containerRef, size] = useElementSize<HTMLDivElement>();
   const [activeTooltip, setActiveTooltip] = React.useState<{
@@ -768,6 +770,19 @@ export function GroupedTreemap<
     () => normalizeRows(rows, search),
     [rows, search],
   );
+  const dataKey = React.useMemo(
+    () =>
+      JSON.stringify(
+        normalized.map((row) => [
+          row.key,
+          row.subgroups.map((subgroup) =>
+            subgroup.leaves.map((leaf) => [leaf.key, leaf.value]),
+          ),
+        ]),
+      ),
+    [normalized],
+  );
+  const listRows = listRowsState?.dataKey === dataKey ? listRowsState : null;
   const visibleTotal = React.useMemo(
     () =>
       normalized.reduce(
@@ -1301,6 +1316,7 @@ export function GroupedTreemap<
                               setListRows({
                                 label: rowLabel,
                                 keys: members.map((member) => member.key),
+                                dataKey,
                               });
                               setView("list");
                               // The list is shorter than the chart: show its

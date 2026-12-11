@@ -231,7 +231,11 @@ export function RankedDetailList({
   const more = useRef<HTMLButtonElement>(null);
   const id = useId();
 
-  const showFilter = !!filter && items.length >= (filter.minItems ?? 0);
+  // An active filter stays visible, so that it can be cleared, even when
+  // other controls make the list shorter than `minItems`.
+  const showFilter =
+    !!filter &&
+    (items.length >= (filter.minItems ?? 0) || filter.value.trim() !== "");
   const query = showFilter ? foldForFilter(filter.value) : "";
   const matches = filter?.matches ?? defaultMatches;
   const shownItems = query
@@ -267,7 +271,7 @@ export function RankedDetailList({
           onChange={(event) => filter.onChange(event.currentTarget.value)}
           showClear
           onClear={() => filter.onChange("")}
-          aria-controls={id}
+          aria-controls={shownItems.length ? id : undefined}
         />
       </div>
       <p role="status" className={cn(typography.caption, "tabular-nums")}>
@@ -449,8 +453,8 @@ export function RankedDetailList({
                           role="list"
                           aria-label={subgroup.label ?? group.label ?? label}
                           className={cn(
-                            "divide-y border-b",
-                            !subgroupCollapsed && columnLayout,
+                            "divide-y",
+                            !subgroupCollapsed && ["border-b", columnLayout],
                             subgroup.label &&
                               "ms-3 border-s ps-1 max-[359px]:ms-1.5 sm:ms-4 sm:ps-2",
                           )}
