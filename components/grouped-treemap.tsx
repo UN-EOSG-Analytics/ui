@@ -84,6 +84,11 @@ export interface GroupedTreemapLeaf<TLeaf = unknown, TSegment = unknown> {
   textColor?: string;
   /** Pale fills need a contrasting keyboard-only outline; hover stays white. */
   paleFill?: boolean;
+  /**
+   * Dark halo around white label text, for segmented fills where the label
+   * can cross from a dark segment into a pale one.
+   */
+  labelHalo?: boolean;
   /** Optional inset outline for leaves with pale fills. */
   borderColor?: string;
   /** Width of the inset outline in pixels. Defaults to one. */
@@ -1558,6 +1563,10 @@ export function GroupedTreemap<
                                 color: dimmed
                                   ? "var(--color-un-black)"
                                   : leaf.textColor,
+                                textShadow:
+                                  leaf.labelHalo && !dimmed
+                                    ? "0 0 2px rgb(0 0 0 / 0.85), 0 0 4px rgb(0 0 0 / 0.5)"
+                                    : undefined,
                               }}
                             >
                               <span
