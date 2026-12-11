@@ -40,6 +40,35 @@ export interface HierarchicalMultiSelectProps {
 }
 
 /**
+ * The check box of one option: an empty outlined box when not selected, a
+ * filled box with a check when selected. The fill is the group colour.
+ */
+function OptionCheck({
+  checked,
+  bgColor,
+  color,
+}: {
+  checked: boolean;
+  bgColor: string;
+  color?: string;
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "flex h-4 w-4 flex-shrink-0 items-center justify-center rounded border",
+        checked
+          ? cn("border-transparent", !color && bgColor)
+          : "border-gray-400 bg-white",
+      )}
+      style={checked && color ? { backgroundColor: color } : undefined}
+    >
+      {checked && <CheckIcon className="h-3 w-3 text-white" />}
+    </span>
+  );
+}
+
+/**
  * Hierarchical multi-select dropdown with up to three levels:
  * - Level 1: Groups (e.g., "Government", "Non-Government") - selecting shows aggregate
  * - Level 2: Subgroups or individual items (e.g., "NGOs", "Foundations" for non-gov)
@@ -47,7 +76,9 @@ export interface HierarchicalMultiSelectProps {
  *
  * Selecting a group does NOT auto-select its children.
  * Users can mix group aggregates with individual items.
- * Includes search functionality.
+ * Includes search functionality. The selected options are listed first in
+ * the dropdown, where a click deselects them; collapsed groups show how many
+ * of their options are selected.
  */
 export function HierarchicalMultiSelect({
   groups,
@@ -64,8 +95,8 @@ export function HierarchicalMultiSelect({
   );
   const [searchQuery, setSearchQuery] = React.useState("");
 
-  const toggleItem = (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
+  const toggleItem = (id: string, e?: React.SyntheticEvent) => {
+    e?.stopPropagation();
     const newSelected = new Set(selected);
     if (newSelected.has(id)) {
       newSelected.delete(id);
@@ -88,6 +119,8 @@ export function HierarchicalMultiSelect({
   };
 
   const selectedCount = selected.size;
+  const selectedWithin = (ids: readonly string[]) =>
+    ids.filter((id) => selected.has(id)).length;
 
   // Filter based on search query
   const normalizedQuery = searchQuery.toLowerCase().trim();
@@ -253,6 +286,47 @@ export function HierarchicalMultiSelect({
           </div>
 
           <div className="max-h-[300px] overflow-y-auto py-1">
+            {selectedCount > 0 && !normalizedQuery && (
+              <div
+                role="group"
+                aria-label="Selected"
+                className="border-b border-border pb-1"
+              >
+                <div className="flex items-center justify-between px-3 pt-1.5 pb-1 text-xs text-gray-500">
+                  <span>Selected ({selectedCount})</span>
+                  <button
+                    type="button"
+                    className="text-un-blue hover:underline"
+                    onClick={() => onChange(new Set())}
+                  >
+                    Clear all
+                  </button>
+                </div>
+                {Array.from(selected).map((id) => {
+                  const info = getSelectedItemInfo(id);
+                  if (!info) return null;
+                  return (
+                    <button
+                      type="button"
+                      role="checkbox"
+                      aria-checked="true"
+                      key={id}
+                      className="flex w-full items-center gap-2 px-3 py-1.5 text-left transition-colors hover:bg-secondary"
+                      onClick={(e) => toggleItem(id, e)}
+                    >
+                      <OptionCheck
+                        checked
+                        bgColor={info.bgColor}
+                        color={getItemColor?.(id)}
+                      />
+                      <span className="min-w-0 flex-1 truncate text-sm">
+                        {info.label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             {filteredGroups.length === 0 ? (
               <div className="px-3 py-4 text-center text-sm text-gray-500">
                 No results found
@@ -320,19 +394,19 @@ export function HierarchicalMultiSelect({
                         )}
                       </div>
 
-                      {/* Colored checkbox (combined dot + checkbox) */}
+                      {/* Check box of the group aggregate */}
                       <button
                         type="button"
-                        className={cn(
-                          "flex h-4 w-4 flex-shrink-0 items-center justify-center rounded",
-                          group.bgColor,
-                          !selected.has(group.id) && "opacity-40",
-                        )}
+                        role="checkbox"
+                        aria-checked={selected.has(group.id)}
+                        aria-label={`${group.label} (all)`}
+                        className="rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-un-blue"
                         onClick={(e) => toggleItem(group.id, e)}
                       >
-                        {selected.has(group.id) && (
-                          <CheckIcon className="h-3 w-3 text-white" />
-                        )}
+                        <OptionCheck
+                          checked={selected.has(group.id)}
+                          bgColor={group.bgColor}
+                        />
                       </button>
 
                       {/* Label */}
@@ -340,9 +414,20 @@ export function HierarchicalMultiSelect({
                         {group.label}
                       </span>
 
-                      {/* Count */}
+                      {/* Count, and how many options are selected inside */}
                       <span className="flex-shrink-0 text-xs text-gray-500">
-                        ({totalCount})
+                        {(() => {
+                          const inside = selectedWithin([
+                            ...group.children,
+                            ...(group.subgroups ?? []).flatMap((sg) => [
+                              sg.id,
+                              ...sg.children,
+                            ]),
+                          ]);
+                          return inside > 0 && !isExpanded
+                            ? `${inside} selected · ${totalCount}`
+                            : `(${totalCount})`;
+                        })()}
                       </span>
                     </div>
 
@@ -373,19 +458,19 @@ export function HierarchicalMultiSelect({
                                 )}
                               </div>
 
-                              {/* Colored checkbox */}
+                              {/* Check box of the subgroup aggregate */}
                               <button
                                 type="button"
-                                className={cn(
-                                  "flex h-4 w-4 flex-shrink-0 items-center justify-center rounded",
-                                  group.bgColor,
-                                  !selected.has(subgroup.id) && "opacity-40",
-                                )}
+                                role="checkbox"
+                                aria-checked={selected.has(subgroup.id)}
+                                aria-label={`${subgroup.label} (all)`}
+                                className="rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-un-blue"
                                 onClick={(e) => toggleItem(subgroup.id, e)}
                               >
-                                {selected.has(subgroup.id) && (
-                                  <CheckIcon className="h-3 w-3 text-white" />
-                                )}
+                                <OptionCheck
+                                  checked={selected.has(subgroup.id)}
+                                  bgColor={group.bgColor}
+                                />
                               </button>
 
                               {/* Label */}
@@ -404,22 +489,16 @@ export function HierarchicalMultiSelect({
                               subgroup.children.map((child) => (
                                 <button
                                   type="button"
+                                  role="checkbox"
+                                  aria-checked={selected.has(child)}
                                   key={child}
                                   className="flex w-full items-center gap-2 pl-14 pr-3 py-1.5 text-left hover:bg-secondary transition-colors"
                                   onClick={(e) => toggleItem(child, e)}
                                 >
-                                  {/* Colored checkbox */}
-                                  <div
-                                    className={cn(
-                                      "flex h-4 w-4 flex-shrink-0 items-center justify-center rounded",
-                                      group.bgColor,
-                                      !selected.has(child) && "opacity-40",
-                                    )}
-                                  >
-                                    {selected.has(child) && (
-                                      <CheckIcon className="h-3 w-3 text-white" />
-                                    )}
-                                  </div>
+                                  <OptionCheck
+                                    checked={selected.has(child)}
+                                    bgColor={group.bgColor}
+                                  />
                                   <span className="flex-1 min-w-0 text-sm truncate">
                                     {child}
                                   </span>
@@ -434,22 +513,16 @@ export function HierarchicalMultiSelect({
                       group.children.map((child) => (
                         <button
                           type="button"
+                          role="checkbox"
+                          aria-checked={selected.has(child)}
                           key={child}
                           className="flex w-full items-center gap-2 pl-10 pr-3 py-1.5 text-left hover:bg-secondary transition-colors"
                           onClick={(e) => toggleItem(child, e)}
                         >
-                          {/* Colored checkbox */}
-                          <div
-                            className={cn(
-                              "flex h-4 w-4 flex-shrink-0 items-center justify-center rounded",
-                              group.bgColor,
-                              !selected.has(child) && "opacity-40",
-                            )}
-                          >
-                            {selected.has(child) && (
-                              <CheckIcon className="h-3 w-3 text-white" />
-                            )}
-                          </div>
+                          <OptionCheck
+                            checked={selected.has(child)}
+                            bgColor={group.bgColor}
+                          />
                           <span className="flex-1 min-w-0 text-sm truncate">
                             {child}
                           </span>
