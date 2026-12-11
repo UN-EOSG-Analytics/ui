@@ -64,6 +64,33 @@ export function Tooltip({
   );
 }
 
+// Hover behaviour shared by all interactive tooltips on the page:
+// - a short delay before a hover opens one, so a pointer that passes over a
+//   list (or a list that scrolls under a still pointer) opens nothing;
+// - at most one open at a time;
+// - scrolling closes a tooltip that hover opened, and does not keep it open
+//   when it moves under the pointer.
+const HOVER_OPEN_DELAY_MS = 300;
+const SCROLL_QUIET_MS = 200;
+let lastScroll = 0;
+let closeActive: (() => void) | null = null;
+// The open panel: scrolling inside it is reading it, not leaving it.
+let activePanel: HTMLElement | null = null;
+let scrollListening = false;
+function listenForScroll() {
+  if (scrollListening || typeof window === "undefined") return;
+  scrollListening = true;
+  const onScroll = (event: Event) => {
+    if (event.target instanceof Node && activePanel?.contains(event.target))
+      return;
+    lastScroll = Date.now();
+    closeActive?.();
+  };
+  window.addEventListener("scroll", onScroll, { capture: true, passive: true });
+  window.addEventListener("wheel", onScroll, { capture: true, passive: true });
+}
+const scrolledRecently = () => Date.now() - lastScroll < SCROLL_QUIET_MS;
+
 /** Non-modal hover disclosure for source links, with Tab access from the trigger. */
 function InteractiveTooltip({
   children,
@@ -81,11 +108,53 @@ function InteractiveTooltip({
   // Touch taps send emulated mouse and focus events; do not open for them.
   const lastPointerType = React.useRef<string | null>(null);
   const id = React.useId();
+  const openTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const cancelClose = React.useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
   }, []);
-  React.useEffect(() => cancelClose, [cancelClose]);
+  const cancelOpen = React.useCallback(() => {
+    if (openTimer.current) clearTimeout(openTimer.current);
+    openTimer.current = null;
+  }, []);
+  const close = React.useCallback(() => {
+    cancelOpen();
+    cancelClose();
+    setOpen(false);
+  }, [cancelOpen, cancelClose]);
+  const show = React.useCallback(
+    (hover: boolean) => {
+      if (closeActive !== close) closeActive?.();
+      activePanel = null;
+      closeActive = hover
+        ? close
+        : () => {
+            // Scrolling does not close a tooltip opened from the keyboard.
+          };
+      setOpen(true);
+    },
+    [close],
+  );
+  const openSoon = (target: HTMLElement) => {
+    if (open || openTimer.current) return;
+    openTimer.current = setTimeout(() => {
+      openTimer.current = null;
+      if (scrolledRecently() || !target.matches(":hover")) return;
+      trigger.current = target;
+      show(true);
+    }, HOVER_OPEN_DELAY_MS);
+  };
+  React.useEffect(() => {
+    listenForScroll();
+    return () => {
+      cancelClose();
+      cancelOpen();
+      if (closeActive === close) {
+        closeActive = null;
+        activePanel = null;
+      }
+    };
+  }, [cancelClose, cancelOpen, close]);
   const closeLater = () => {
     cancelClose();
     timer.current = setTimeout(() => {
@@ -115,7 +184,8 @@ function InteractiveTooltip({
             cancelClose();
             if (lastPointerType.current === "touch" && touch === "toggles") {
               trigger.current = event.currentTarget;
-              setOpen((current) => !current);
+              if (open) close();
+              else show(false);
               return;
             }
             // Activation opens details; the preview must not stay on top.
@@ -124,20 +194,28 @@ function InteractiveTooltip({
           onMouseEnter: (event) => {
             child.props.onMouseEnter?.(event);
             if (lastPointerType.current === "touch") return;
-            trigger.current = event.currentTarget;
             cancelClose();
-            setOpen(true);
+            openSoon(event.currentTarget);
+          },
+          onMouseMove: (event) => {
+            child.props.onMouseMove?.(event);
+            // A pointer that rests on the trigger after a scroll.
+            if (lastPointerType.current === "touch") return;
+            openSoon(event.currentTarget);
           },
           onMouseLeave: (event) => {
             child.props.onMouseLeave?.(event);
+            cancelOpen();
             closeLater();
           },
           onFocus: (event) => {
             child.props.onFocus?.(event);
             if (lastPointerType.current === "touch") return;
+            // Focus from a mouse click is not a keyboard request.
+            if (!event.currentTarget.matches(":focus-visible")) return;
             trigger.current = event.currentTarget;
             cancelClose();
-            setOpen(true);
+            show(false);
           },
           onBlur: (event) => {
             child.props.onBlur?.(event);
@@ -165,7 +243,10 @@ function InteractiveTooltip({
       </PopoverPrimitive.Anchor>
       <PopoverPrimitive.Portal>
         <PopoverPrimitive.Content
-          ref={panel}
+          ref={(node) => {
+            panel.current = node;
+            if (node) activePanel = node;
+          }}
           aria-labelledby={child.props.id ?? id}
           side="top"
           align="center"
@@ -184,7 +265,11 @@ function InteractiveTooltip({
               event.preventDefault();
             }
           }}
-          onMouseEnter={cancelClose}
+          onMouseEnter={() => {
+            // A panel that scrolls under a still pointer does not stay open.
+            if (!scrolledRecently()) cancelClose();
+          }}
+          onMouseMove={cancelClose}
           onMouseLeave={closeLater}
           onFocusCapture={cancelClose}
           onBlurCapture={closeLater}

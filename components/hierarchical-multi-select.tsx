@@ -406,6 +406,7 @@ export function HierarchicalMultiSelect({
                         <OptionCheck
                           checked={selected.has(group.id)}
                           bgColor={group.bgColor}
+                          color={getItemColor?.(group.id)}
                         />
                       </button>
 

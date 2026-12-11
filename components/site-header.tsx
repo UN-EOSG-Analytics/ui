@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { Menu } from "lucide-react";
+import { ChevronDown, Menu } from "lucide-react";
 import { cn } from "../lib/utils";
 import { UN_EMBLEM_SRC, UnEmblem } from "./un-logos";
 
@@ -14,11 +14,29 @@ const siteHeaderTransparencyClasses: Record<HeaderTransparency, string> = {
   high: "bg-background/95 backdrop-blur-sm supports-backdrop-filter:bg-background/60",
 };
 
+export interface NavPage {
+  href: string;
+  /** Already-translated label. */
+  label: string;
+  /** One short line under the label in the section panel. */
+  description?: string;
+  /** Sub-pages, shown indented under the page in the section panel. */
+  pages?: { href: string; label: string }[];
+}
+
 export interface NavItem {
   href: string;
   /** Already-translated label. Never hardcode copy inside this component. */
   label: string;
   icon?: React.ComponentType<{ className?: string }>;
+  /**
+   * The pages of a section. With pages, the item is not a link but a button
+   * that opens a panel of these pages (on hover too, where the device can
+   * hover): the reader picks a page, as there is no page for the section.
+   */
+  pages?: NavPage[];
+  /** One plain line about the section, at the top of its panel. */
+  description?: string;
 }
 
 export interface SiteHeaderProps {
@@ -49,6 +67,8 @@ export interface SiteHeaderProps {
    * routing, where the pathname does not match the href directly.
    */
   activeHref?: string;
+  /** The current page's href, to mark it in the section panels. */
+  currentHref?: string;
   /** Accessible name for the built-in mobile-menu trigger. Translate it. */
   mobileMenuLabel?: string;
   /**
@@ -127,6 +147,7 @@ export function SiteHeader({
   homeLabel,
   navItems = [],
   activeHref,
+  currentHref,
   mobileMenuLabel = "Open navigation menu",
   showMobileMenu = true,
   emblemPlacement = "inline",
@@ -215,8 +236,18 @@ export function SiteHeader({
         >
           {navItems.length > 0 && (
             <nav className="hidden self-stretch items-stretch gap-1 lg:flex">
-              {navItems.map(({ href: itemHref, label, icon: Icon }) => {
+              {navItems.map((item) => {
+                const { href: itemHref, label, icon: Icon } = item;
                 const active = activeHref === itemHref;
+                if (item.pages?.length)
+                  return (
+                    <NavGroup
+                      key={itemHref}
+                      item={item}
+                      active={active}
+                      currentHref={currentHref}
+                    />
+                  );
                 return (
                   <a
                     key={itemHref}
@@ -259,36 +290,86 @@ export function SiteHeader({
                   sideOffset={4}
                   className="z-50 min-w-48 space-y-1 overflow-hidden rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95"
                 >
-                  {navItems.map(({ href: itemHref, label, icon: Icon }) => {
-                    const active = activeHref === itemHref;
-                    return (
-                      <DropdownMenu.Item
-                        key={itemHref}
-                        asChild={!active}
-                        aria-current={active ? "page" : undefined}
-                        className={cn(
-                          "relative flex cursor-default items-center border-s-2 border-transparent px-2 py-1.5 text-sm text-foreground outline-none select-none focus:bg-un-blue-surface focus:text-un-blue-text",
-                          active &&
-                            "border-un-blue font-semibold text-un-blue-text focus:text-un-blue-text",
-                        )}
-                      >
-                        {active ? (
-                          <span className="flex items-center gap-2">
-                            {Icon && <Icon aria-hidden className="size-4" />}
-                            {label}
-                          </span>
-                        ) : (
-                          <a
-                            href={itemHref}
-                            className="flex items-center gap-2"
-                          >
-                            {Icon && <Icon aria-hidden className="size-4" />}
-                            {label}
-                          </a>
-                        )}
-                      </DropdownMenu.Item>
-                    );
-                  })}
+                  {navItems.map(
+                    ({ href: itemHref, label, icon: Icon, pages }) => {
+                      const active = activeHref === itemHref;
+                      if (pages?.length)
+                        return (
+                          <DropdownMenu.Group key={itemHref}>
+                            <DropdownMenu.Label
+                              className={cn(
+                                "flex items-center gap-2 px-2 pt-2 pb-1 text-xs font-semibold text-muted-foreground",
+                                active && "text-un-blue-text",
+                              )}
+                            >
+                              {Icon && <Icon aria-hidden className="size-4" />}
+                              {label}
+                            </DropdownMenu.Label>
+                            {pages
+                              .flatMap((page) => [
+                                { ...page, depth: 1 },
+                                ...(page.pages ?? []).map((sub) => ({
+                                  ...sub,
+                                  depth: 2,
+                                })),
+                              ])
+                              .map((page) => {
+                                const current = currentHref === page.href;
+                                return (
+                                  <DropdownMenu.Item
+                                    key={page.href}
+                                    asChild
+                                    className={cn(
+                                      "relative flex cursor-default items-center border-s-2 border-transparent py-1.5 pe-2 text-sm text-foreground outline-none select-none focus:bg-un-blue-surface focus:text-un-blue-text",
+                                      page.depth === 1
+                                        ? "ps-4"
+                                        : "ps-7 text-xs",
+                                      current &&
+                                        "border-un-blue font-semibold text-un-blue-text",
+                                    )}
+                                  >
+                                    <a
+                                      href={page.href}
+                                      aria-current={
+                                        current ? "page" : undefined
+                                      }
+                                    >
+                                      {page.label}
+                                    </a>
+                                  </DropdownMenu.Item>
+                                );
+                              })}
+                          </DropdownMenu.Group>
+                        );
+                      return (
+                        <DropdownMenu.Item
+                          key={itemHref}
+                          asChild={!active}
+                          aria-current={active ? "page" : undefined}
+                          className={cn(
+                            "relative flex cursor-default items-center border-s-2 border-transparent px-2 py-1.5 text-sm text-foreground outline-none select-none focus:bg-un-blue-surface focus:text-un-blue-text",
+                            active &&
+                              "border-un-blue font-semibold text-un-blue-text focus:text-un-blue-text",
+                          )}
+                        >
+                          {active ? (
+                            <span className="flex items-center gap-2">
+                              {Icon && <Icon aria-hidden className="size-4" />}
+                              {label}
+                            </span>
+                          ) : (
+                            <a
+                              href={itemHref}
+                              className="flex items-center gap-2"
+                            >
+                              {Icon && <Icon aria-hidden className="size-4" />}
+                              {label}
+                            </a>
+                          )}
+                        </DropdownMenu.Item>
+                      );
+                    },
+                  )}
                 </DropdownMenu.Content>
               </DropdownMenu.Portal>
             </DropdownMenu.Root>
@@ -297,5 +378,181 @@ export function SiteHeader({
         </div>
       </div>
     </header>
+  );
+}
+
+const canHover = () =>
+  typeof window !== "undefined" &&
+  window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+
+/**
+ * A section of the main navigation with pages. The label is a disclosure
+ * button: a click, Enter or Space opens a panel with the section's pages, and
+ * the reader picks one. Hover also opens it on devices that can hover; a click
+ * after a hover keeps it open. Escape, a click outside and focus leaving close
+ * it. Ported from the results site's masthead.
+ */
+function NavGroup({
+  item,
+  active,
+  currentHref,
+}: {
+  item: NavItem;
+  active: boolean;
+  currentHref?: string;
+}) {
+  const [open, setOpen] = React.useState(false);
+  const panelId = React.useId();
+  const root = React.useRef<HTMLDivElement>(null);
+  const toggle = React.useRef<HTMLButtonElement>(null);
+  const timer = React.useRef<number | undefined>(undefined);
+  // True while the panel is open only because the pointer is over it.
+  const byHover = React.useRef(false);
+  const schedule = (next: boolean, delay: number) => {
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => {
+      byHover.current = next;
+      setOpen(next);
+    }, delay);
+  };
+  const close = React.useCallback(() => {
+    window.clearTimeout(timer.current);
+    byHover.current = false;
+    setOpen(false);
+  }, []);
+  React.useEffect(() => () => window.clearTimeout(timer.current), []);
+  React.useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!root.current?.contains(event.target as Node)) close();
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [open, close]);
+  const Icon = item.icon;
+  return (
+    <div
+      ref={root}
+      className="relative -my-3 flex"
+      onPointerEnter={(event) => {
+        if (event.pointerType !== "mouse" || !canHover()) return;
+        if (open) window.clearTimeout(timer.current);
+        else schedule(true, 90);
+      }}
+      onPointerLeave={(event) => {
+        if (event.pointerType !== "mouse" || !canHover()) return;
+        if (open && !byHover.current) return;
+        schedule(false, 200);
+      }}
+      onBlur={(event) => {
+        if (!root.current?.contains(event.relatedTarget as Node | null))
+          close();
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && open) {
+          event.stopPropagation();
+          close();
+          toggle.current?.focus();
+        }
+      }}
+    >
+      <button
+        ref={toggle}
+        type="button"
+        aria-expanded={open}
+        aria-controls={panelId}
+        aria-current={active ? "true" : undefined}
+        className={cn(
+          "inline-flex cursor-pointer items-center gap-1.5 border-b-2 px-3 py-3 text-sm whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-un-blue focus-visible:ring-offset-2",
+          active
+            ? "border-un-blue font-semibold text-un-blue-text"
+            : "border-transparent text-foreground/80 hover:border-border hover:text-foreground",
+          open && !active && "border-border text-foreground",
+        )}
+        onClick={() => {
+          window.clearTimeout(timer.current);
+          if (open && byHover.current) {
+            // Opened by hovering: the click keeps it open.
+            byHover.current = false;
+            return;
+          }
+          byHover.current = false;
+          setOpen((value) => !value);
+        }}
+      >
+        {Icon && <Icon className="size-4" />}
+        {item.label}
+        <ChevronDown
+          aria-hidden
+          className={cn("size-3.5 transition-transform", open && "rotate-180")}
+        />
+      </button>
+      <div
+        id={panelId}
+        hidden={!open}
+        className="absolute end-0 top-full z-50 w-80 rounded-b-md border border-border bg-popover p-2 text-popover-foreground shadow-lg"
+      >
+        {item.description && (
+          <p className="px-2 pt-1 pb-2 text-xs text-muted-foreground">
+            {item.description}
+          </p>
+        )}
+        <ul className="space-y-0.5">
+          {item.pages?.map((page) => {
+            const current = currentHref === page.href;
+            return (
+              <li key={page.href}>
+                <a
+                  href={page.href}
+                  aria-current={current ? "page" : undefined}
+                  onClick={close}
+                  className={cn(
+                    "block rounded-md border-s-2 border-transparent px-2 py-1.5 transition-colors hover:bg-un-blue-surface focus-visible:ring-2 focus-visible:ring-un-blue focus-visible:outline-none",
+                    current && "border-un-blue bg-un-blue-surface",
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "block text-sm text-foreground",
+                      current && "font-semibold text-un-blue-text",
+                    )}
+                  >
+                    {page.label}
+                  </span>
+                  {page.description && (
+                    <span className="block text-xs text-muted-foreground">
+                      {page.description}
+                    </span>
+                  )}
+                </a>
+                {page.pages && page.pages.length > 0 && (
+                  <ul className="ms-4 mb-1 border-s border-border ps-2">
+                    {page.pages.map((sub) => {
+                      const subCurrent = currentHref === sub.href;
+                      return (
+                        <li key={sub.href}>
+                          <a
+                            href={sub.href}
+                            aria-current={subCurrent ? "page" : undefined}
+                            onClick={close}
+                            className={cn(
+                              "block rounded-md px-2 py-1 text-xs text-foreground/80 transition-colors hover:bg-un-blue-surface hover:text-foreground focus-visible:ring-2 focus-visible:ring-un-blue focus-visible:outline-none",
+                              subCurrent &&
+                                "bg-un-blue-surface font-semibold text-un-blue-text",
+                            )}
+                          >
+                            {sub.label}
+                          </a>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </div>
   );
 }

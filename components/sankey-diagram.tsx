@@ -34,11 +34,13 @@ export interface SankeyDiagramProps {
   maxHeight?: number;
   /** Accessible names of the column scroll buttons and the scrollable area. */
   scrollLabels?: { previous?: string; next?: string; area?: string };
+  /** Previous / Next column buttons above a diagram that scrolls sideways. Default true. */
+  columnNavigation?: boolean;
 }
 export function SankeyDiagram({
   graph, columnControls, columnNotes, ariaLabel, selectionLabel, clearLabel,
   formatValue: formatBudget, describeNode: nodeDescription, describeLink,
-  renderDetails, renderSelection, highlightedValue, linkOpacity, linkGap = 0, endLabelWidth, wrapLabels = false, responsiveControls = false, showTooltips = true, maxHeight, scrollLabels,
+  renderDetails, renderSelection, highlightedValue, linkOpacity, linkGap = 0, endLabelWidth, wrapLabels = false, responsiveControls = false, showTooltips = true, maxHeight, scrollLabels, columnNavigation = true,
 }: SankeyDiagramProps) {
   const firstColumn = Math.min(...graph.nodes.map(node => node.column));
   const lastColumn = Math.max(...graph.nodes.map(node => node.column));
@@ -266,7 +268,7 @@ export function SankeyDiagram({
       }}
     >
       <div className="rounded border border-border">
-        {canScroll && lastPosition > 0 && (
+        {columnNavigation && canScroll && lastPosition > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-x-2 border-t px-2 text-xs">
             <button
               type="button"
