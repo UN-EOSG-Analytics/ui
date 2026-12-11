@@ -32,6 +32,12 @@ export interface RankedDetailItem {
   /** Chart weight for ordering groups whose area uses a different scale. */
   weight?: number;
   color?: string;
+  /**
+   * Parts of the bar in their own colors, such as financing instruments.
+   * Each part's width is its share of `amount`; the rest of the bar keeps
+   * `color`.
+   */
+  segments?: readonly { id: string; amount: number; color: string }[];
   group?: ListGroup;
   subgroup?: ListGroup;
   /** Other names that the list filter also matches, such as acronyms. */
@@ -517,6 +523,17 @@ export function RankedDetailList({
                                     <FinancialPanelBar
                                       percent={percent}
                                       color={color}
+                                      segments={
+                                        item.segments && item.amount > 0
+                                          ? item.segments
+                                              .filter(({ amount }) => amount > 0)
+                                              .map(({ id, amount, color }) => ({
+                                                id,
+                                                percent: (amount / item.amount) * 100,
+                                                color,
+                                              }))
+                                          : undefined
+                                      }
                                     />
                                   </span>
                                   <span className="w-1/5 max-w-28 min-w-14 shrink-0 text-end font-medium break-words tabular-nums sm:w-auto sm:max-w-none">

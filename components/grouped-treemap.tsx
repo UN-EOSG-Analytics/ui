@@ -303,6 +303,11 @@ export interface GroupedTreemapProps<
   additionalListItems?: readonly RankedDetailItem[];
   /** Options of the List view: all rows, headings, rank, share, filter. */
   listOptions?: GroupedTreemapListOptions;
+  /**
+   * Draw each leaf's segments in its list bar, for segments that split the
+   * leaf's value (such as financing instruments). Off for decorative fills.
+   */
+  listSegments?: boolean;
   footer?: React.ReactNode;
   /**
    * Height in pixels of a label band above each row (name, total, colour
@@ -710,6 +715,7 @@ export function GroupedTreemap<
   otherRowsLabel = (count) => `Other (${count})`,
   otherRows = "zoom",
   listOptions,
+  listSegments = false,
   showRowLabels = true,
   selectedId,
   zoomable = true,
@@ -1051,6 +1057,15 @@ export function GroupedTreemap<
               value: leaf.listValueLabel ?? leaf.valueLabel ?? formatValue(leaf.value),
               weight,
               color: row.color ?? leaf.borderColor ?? leaf.color,
+              // Tiles stack segments from the bottom up; the list bar starts
+              // with the bottom segment on the left.
+              segments: listSegments
+                ? [...(leaf.segments ?? [])].reverse().map((segment) => ({
+                    id: segment.key,
+                    amount: segment.value,
+                    color: segment.color,
+                  }))
+                : undefined,
               group: { key: row.key, label: row.label, color: row.color },
               subgroup: subgroup.implicit || subgroup.label === row.label ||
                 (subgroup.leaves.length === 1 && subgroup.label === leaf.label)

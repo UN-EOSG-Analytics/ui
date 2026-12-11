@@ -1,6 +1,6 @@
 {
   "name": "@un-eosg/ui",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "private": false,
   "description": "EOSG / UN80 design system \u2014 tokens, type scale and shared compositions.",
   "type": "module",
@@ -13,7 +13,8 @@
     "./assets/*": "./assets/*",
     "./format-budget": "./lib/format-budget.ts",
     "./sankey": "./lib/sankey.ts",
-    "./footer-labels": "./lib/footer-labels.ts"
+    "./footer-labels": "./lib/footer-labels.ts",
+    "./pill-styles": "./lib/pill-styles.ts"
   },
   "files": [
     "assets",

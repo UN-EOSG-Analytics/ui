@@ -8,7 +8,7 @@ import {
   X as XIcon,
 } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "./selector-popover";
-import { pillStyles } from "../lib/pill-styles";
+import { interactivePillStyles } from "../lib/pill-styles";
 import { cn } from "../lib/utils";
 
 export interface HierarchicalGroup {
@@ -126,7 +126,7 @@ export function HierarchicalSingleSelect({
           <button
             type="button"
             className={cn(
-              pillStyles,
+              interactivePillStyles,
               "bg-secondary transition-colors hover:bg-muted",
               open && "bg-muted",
             )}

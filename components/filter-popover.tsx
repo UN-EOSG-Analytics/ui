@@ -4,7 +4,7 @@ import * as React from "react";
 import * as PopoverPrimitive from "@radix-ui/react-popover";
 import { Check, ChevronDown } from "lucide-react";
 import { cn } from "../lib/utils";
-import { pillStyles } from "../lib/pill-styles";
+import { interactivePillStyles } from "../lib/pill-styles";
 import { typography } from "../lib/typography";
 import { SearchInput } from "./search-input";
 import { Button } from "./button";
@@ -80,7 +80,7 @@ export function FilterPopover({
           <button
             type="button"
             className={cn(
-              pillStyles,
+              interactivePillStyles,
               "bg-secondary transition-colors hover:bg-muted data-[state=open]:border-gray-400 data-[state=open]:bg-muted",
               selected.length > 0 && "border-un-blue bg-un-blue-surface",
               className,

@@ -45,6 +45,7 @@ export function LegendLabel({
     variant === "pill" && selected && "bg-secondary",
     onToggle && !selected && "text-muted-foreground",
     onToggle ? "cursor-pointer" : explanation ? "cursor-help" : undefined,
+    variant === "pill" && onToggle && "pointer-coarse:min-h-9",
     disabled && "cursor-not-allowed",
     disabled && !selected && "opacity-50",
   );
