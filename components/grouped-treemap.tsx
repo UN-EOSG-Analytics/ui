@@ -169,6 +169,12 @@ export interface GroupedTreemapViewLabels {
   list?: string;
   /** Accessible name of the ranked list. */
   listName?: string;
+  /** `otherRows: "list"`: the name of an "Other (n)" band that opens the list. */
+  openInList?: (label: string) => string;
+  /** `otherRows: "list"`: the line above a list that shows only "Other (n)". */
+  showingOnly?: (label: string) => string;
+  /** `otherRows: "list"`: the button that shows all rows again. */
+  showAll?: string;
 }
 
 const DEFAULT_VIEW_LABELS: Required<GroupedTreemapViewLabels> = {
@@ -176,6 +182,9 @@ const DEFAULT_VIEW_LABELS: Required<GroupedTreemapViewLabels> = {
   chart: "Chart",
   list: "List",
   listName: "Ranked chart data",
+  openInList: (label) => `Show ${label} in the list`,
+  showingOnly: (label) => `Showing ${label}`,
+  showAll: "Show all",
 };
 
 export interface GroupedTreemapSummary {
@@ -280,6 +289,14 @@ export interface GroupedTreemapProps<
   rowLabelSpace?: number;
   /** Label of the merged small rows in a banded layout. */
   otherRowsLabel?: (count: number) => string;
+  /**
+   * What a click on the merged "Other (n)" band does. "zoom" (default): it
+   * zooms in, and small rows can merge again inside it. "list": it opens the
+   * List view with only those n rows, and "Show all" shows every row again.
+   * Use "list" when there are many small rows, so that readers do not step
+   * through one "Other" inside another.
+   */
+  otherRows?: "zoom" | "list";
   showRowLabels?: boolean;
   /**
    * Key of the leaf whose details are open. That tile gets an outline and
@@ -667,6 +684,7 @@ export function GroupedTreemap<
   footer,
   rowLabelSpace = 0,
   otherRowsLabel = (count) => `Other (${count})`,
+  otherRows = "zoom",
   showRowLabels = true,
   selectedId,
   zoomable = true,
@@ -699,6 +717,11 @@ export function GroupedTreemap<
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const showList = view === "list" && !hideList;
+  /** `otherRows: "list"`: the merged rows that the list shows alone. */
+  const [listRows, setListRows] = React.useState<{
+    label: string;
+    keys: readonly string[];
+  } | null>(null);
   const [containerRef, size] = useElementSize<HTMLDivElement>();
   const [activeTooltip, setActiveTooltip] = React.useState<{
     key: string;
@@ -972,7 +995,9 @@ export function GroupedTreemap<
 
   const listItems = showList
     ? normalized.flatMap((row) =>
-        row.subgroups.flatMap((subgroup) =>
+        listRows && !listRows.keys.includes(row.key)
+          ? []
+          : row.subgroups.flatMap((subgroup) =>
           subgroup.leaves.flatMap((leaf) => {
             const weight = leaf.layoutValue ?? leaf.value;
             if (!Number.isFinite(leaf.value) || !Number.isFinite(weight) || weight <= 0) return [];
@@ -1007,6 +1032,7 @@ export function GroupedTreemap<
       value={view}
       onValueChange={(value) => {
         setView(value === "list" ? "list" : "chart");
+        setListRows(null);
         setActiveTooltip(null);
         clearLeafHover();
       }}
@@ -1058,7 +1084,25 @@ export function GroupedTreemap<
     >
       {hideHeader && viewControl}
       {showList ? (
-        <RankedDetailList label={viewLabels.listName} items={[...listItems, ...additionalListItems]} empty={emptyContent} />
+        <>
+          {listRows && (
+            <p className={cn(typography.caption, "mb-2 flex flex-wrap items-center gap-x-3 gap-y-1")}>
+              <span>{viewLabels.showingOnly(listRows.label)}</span>
+              <button
+                type="button"
+                onClick={() => setListRows(null)}
+                className="inline-flex min-h-6 pointer-coarse:min-h-11 items-center rounded-sm text-un-blue-text underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-un-blue/50 focus-visible:outline-none"
+              >
+                {viewLabels.showAll}
+              </button>
+            </p>
+          )}
+          <RankedDetailList
+            label={viewLabels.listName}
+            items={listRows ? listItems : [...listItems, ...additionalListItems]}
+            empty={emptyContent}
+          />
+        </>
       ) : (
       <div
         ref={setPlotElement}
@@ -1174,11 +1218,15 @@ export function GroupedTreemap<
                 ? "var(--color-shuttle-gray)"
                 : ownRow!.color ?? ownRow!.labelColor ?? "var(--color-un-blue)";
               // A group label zooms in, unless its group is all that is drawn.
+              const bandOpensList =
+                members !== null && otherRows === "list" && !hideList;
               const bandZooms =
+                !bandOpensList &&
                 canZoom &&
                 geometry.length > 1 &&
                 rowLayout.key !== zoomedRowKey;
-              const BandElement = bandZooms ? "button" : "div";
+              const BandElement =
+                bandZooms || bandOpensList ? "button" : "div";
               // Narrow bands (a small group beside a larger one) step down:
               // name and total, then the name alone, then only the colour
               // bar. The title and accessible name always keep both.
@@ -1203,6 +1251,21 @@ export function GroupedTreemap<
                   {showRowLabels && banded && rowLayout.band && (
                     <BandElement
                       data-treemap-row-band=""
+                      {...(bandOpensList
+                        ? {
+                            type: "button" as const,
+                            "aria-label": `${viewLabels.openInList(rowLabel)}, ${formatAccessibleValue(rowTotal)}`,
+                            onClick: () => {
+                              setActiveTooltip(null);
+                              clearLeafHover();
+                              setListRows({
+                                label: rowLabel,
+                                keys: members.map((member) => member.key),
+                              });
+                              setView("list");
+                            },
+                          }
+                        : {})}
                       {...(bandZooms
                         ? {
                             type: "button" as const,
@@ -1223,6 +1286,8 @@ export function GroupedTreemap<
                       title={`${members ? `${rowLabel}: ${members.map((member) => member.label).join(", ")}` : rowLabel} ${rowTotalLabel}`}
                       className={cn(
                         "absolute z-20 flex items-center gap-1.5 overflow-hidden bg-un-white text-start text-sm motion-safe:transition-[inset-inline-start,top,width] motion-safe:duration-500 motion-safe:ease-in-out",
+                        bandOpensList &&
+                          "group/treemap-band cursor-pointer focus-visible:z-30 focus-visible:ring-2 focus-visible:ring-un-blue/60 focus-visible:outline-none focus-visible:ring-inset",
                         bandZooms &&
                           "group/treemap-band cursor-zoom-in focus-visible:z-30 focus-visible:ring-2 focus-visible:ring-un-blue/60 focus-visible:outline-none focus-visible:ring-inset",
                       )}

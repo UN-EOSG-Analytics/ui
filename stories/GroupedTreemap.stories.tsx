@@ -317,3 +317,36 @@ export const SemanticRowOrder: Story = {
     />
   ),
 };
+
+/** Many small rows: each one is a group, so the small ones merge into "Other (n)". */
+const manyRows: GroupedTreemapRow[] = Array.from({ length: 60 }, (_, index) => {
+  const value = Math.round(400 / (index + 1) ** 1.6) + 1;
+  return {
+    key: `entity-${index + 1}`,
+    label: `Entity ${index + 1}`,
+    color: "var(--color-un-blue)",
+    leaves: [
+      { key: `fund-${index + 1}`, label: `Fund ${index + 1}`, value, onActivate: () => {} },
+    ],
+  };
+});
+
+/**
+ * `otherRows="list"`: a click on "Other (n)" opens the List view with only
+ * those rows, instead of a zoom that merges small rows again.
+ */
+export const OtherRowsOpenTheList: Story = {
+  args: { rows: manyRows },
+  render: () => (
+    <GroupedTreemap
+      rows={manyRows}
+      height={420}
+      layout={{ rowOrder: "value-desc", rowGap: 3 }}
+      rowLabelSpace={24}
+      showRowLabels
+      otherRows="list"
+      totalLabel="Total"
+      formatValue={(value) => currency.format(value * 1_000_000)}
+    />
+  ),
+};
