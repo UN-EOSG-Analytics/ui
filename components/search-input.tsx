@@ -58,7 +58,7 @@ export function SearchInput({
         value={value}
         className={cn(
           "h-9 w-full ps-8 text-sm text-foreground transition-colors",
-          showClear && hasValue ? "pe-8" : "pe-2",
+          showClear && hasValue ? "pe-12 sm:pe-8" : "pe-2",
           "placeholder:text-muted-foreground",
           "focus-visible:ring-focus-ring focus-visible:ring-un-blue/50 focus-visible:outline-none",
           // The UA's own clear affordance would sit next to ours.
@@ -73,7 +73,7 @@ export function SearchInput({
           type="button"
           onClick={onClear}
           aria-label="Clear search"
-          className="absolute end-2 rounded-sm text-muted-foreground transition-opacity hover:text-foreground focus-visible:ring-focus-ring focus-visible:ring-un-blue/50 focus-visible:outline-none"
+          className="absolute end-0 flex size-11 items-center justify-center rounded-sm sm:end-2 sm:size-5 text-muted-foreground transition-opacity hover:text-foreground focus-visible:ring-focus-ring focus-visible:ring-un-blue/50 focus-visible:outline-none"
         >
           <X className="size-4" />
         </button>

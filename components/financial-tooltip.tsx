@@ -7,6 +7,7 @@ export interface FinancialTooltipRow {
   label: string;
   value: ReactNode;
   color?: string;
+  marker?: ReactNode;
   /** Share of the displayed total, from zero to one. Omit for negative values. */
   share?: number;
 }
@@ -104,13 +105,15 @@ export function FinancialTooltip({
           {rows.map((row, index) => (
             <div key={`${index}-${row.label}`} className="contents">
               <span className="flex min-w-0 items-center gap-1.5">
-                {!bars && row.color && (
-                  <span
-                    aria-hidden="true"
-                    className="size-2 shrink-0 rounded-full"
-                    style={{ backgroundColor: row.color }}
-                  />
-                )}
+                {!bars &&
+                  (row.marker ??
+                    (row.color && (
+                      <span
+                        aria-hidden="true"
+                        className="size-2 shrink-0 rounded-full"
+                        style={{ backgroundColor: row.color }}
+                      />
+                    )))}
                 <span className="whitespace-normal break-words">
                   {row.label}
                 </span>

@@ -23,7 +23,11 @@ export function FinancialPanelHeading({
     <div className={cn("flex items-center justify-between gap-2", className)}>
       <Tag
         className={cn(
-          subheading ? typography.subTitle : typography.sectionTitle,
+          // Panel sections stay below the drawer title; subsections stay
+          // below sections. Hierarchy comes from weight, not large sizes.
+          subheading
+            ? "text-sm font-semibold text-foreground"
+            : typography.subTitle,
           "normal-case",
         )}
       >
@@ -34,7 +38,7 @@ export function FinancialPanelHeading({
   );
 }
 
-/** A headline metric uses the same type tier as a financial section heading. */
+/** A headline metric: a plain label and an emphasized figure, smaller than any heading. */
 export function FinancialPanelTotalRow({
   label,
   value,
@@ -43,14 +47,11 @@ export function FinancialPanelTotalRow({
   value: React.ReactNode;
 }) {
   return (
-    <div
-      className={cn(
-        typography.subTitle,
-        "flex items-baseline justify-between gap-4",
-      )}
-    >
-      <span className="min-w-0">{label}</span>
-      <span className="shrink-0 text-end tabular-nums">{value}</span>
+    <div className="flex items-baseline justify-between gap-4 text-sm">
+      <span className="min-w-0 text-gray-700">{label}</span>
+      <span className="shrink-0 text-end font-semibold tabular-nums text-foreground">
+        {value}
+      </span>
     </div>
   );
 }
@@ -93,9 +94,18 @@ export interface FinancialPanelYearSelectorProps {
   label: string;
   pending?: boolean;
   pendingLabel?: string;
+  formatLabel?: (year: number) => string;
+}
+export interface FinancialPanelPeriodOption {
+  value: string;
+  label: string;
+  /** Muted second line in the list, e.g. the months of a financial year or a status date. */
+  description?: string;
+  /** Shown in the list but not selectable, e.g. a year without data on this page. */
+  disabled?: boolean;
 }
 export interface FinancialPanelPeriodSelectorProps {
-  options: readonly { value: string; label: string }[];
+  options: readonly FinancialPanelPeriodOption[];
   selected: string;
   onChange: (value: string) => void;
   variant?: "underline" | "pill";
@@ -108,6 +118,7 @@ export function FinancialPanelYearSelector({
   years,
   selected,
   onChange,
+  formatLabel = String,
   ...props
 }: FinancialPanelYearSelectorProps) {
   return (
@@ -115,7 +126,7 @@ export function FinancialPanelYearSelector({
       {...props}
       options={years.map((year) => ({
         value: String(year),
-        label: String(year),
+        label: formatLabel(year),
       }))}
       selected={String(selected)}
       onChange={(value) => onChange(Number(value))}
@@ -133,16 +144,26 @@ export function FinancialPanelPeriodSelector({
   variant = "underline",
 }: FinancialPanelPeriodSelectorProps) {
   const [open, setOpen] = React.useState(false);
+  const trigger = React.useRef<HTMLButtonElement>(null);
+  const [portalContainer, setPortalContainer] = React.useState<HTMLElement | null>(null);
+  const handleOpenChange = (next: boolean) => {
+    if (next) {
+      // Keep popup scrolling inside the modal's scroll lock.
+      setPortalContainer(trigger.current?.closest<HTMLElement>('[role="dialog"][aria-modal="true"]') ?? null);
+    }
+    setOpen(next);
+  };
   return (
     <div className="flex items-center gap-2">
-      <Popover.Root open={open} onOpenChange={setOpen} modal={false}>
+      <Popover.Root open={open} onOpenChange={handleOpenChange} modal={false}>
         <Popover.Trigger asChild>
           <button
+            ref={trigger}
             type="button"
             aria-label={label}
             className={cn(
               typography.meta,
-              "inline-flex shrink-0 items-center gap-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-un-blue/50",
+              "inline-flex min-h-11 shrink-0 items-center gap-1 transition-colors sm:min-h-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-un-blue/50",
               variant === "pill"
                 ? "h-8 rounded-full bg-secondary px-3 text-muted-foreground hover:bg-muted hover:text-foreground"
                 : "border-b border-gray-400 text-gray-600 hover:text-foreground",
@@ -160,17 +181,18 @@ export function FinancialPanelPeriodSelector({
             />
           </button>
         </Popover.Trigger>
-        <Popover.Portal>
+        <Popover.Portal container={portalContainer ?? undefined}>
           <Popover.Content
             align="start"
             sideOffset={4}
-            className="z-[100] min-w-20 rounded-md border border-border bg-white p-1 shadow-md"
+            className="z-[100] max-h-[var(--radix-popover-content-available-height)] min-w-20 overflow-y-auto overscroll-contain rounded-md border border-border bg-white p-1 shadow-md"
           >
             <div className="flex flex-col">
               {options.map((option) => (
                 <button
                   key={option.value}
                   type="button"
+                  disabled={option.disabled}
                   aria-pressed={option.value === selected}
                   onClick={() => {
                     onChange(option.value);
@@ -178,13 +200,26 @@ export function FinancialPanelPeriodSelector({
                   }}
                   className={cn(
                     typography.body,
-                    "rounded px-3 py-1.5 text-start",
+                    "flex min-h-11 flex-col justify-center rounded px-3 py-1.5 text-start sm:min-h-0",
                     option.value === selected
                       ? "bg-secondary font-medium text-foreground"
-                      : "text-gray-600 hover:bg-muted",
+                      : option.disabled
+                        ? "cursor-not-allowed text-gray-400"
+                        : "text-gray-600 hover:bg-muted",
                   )}
                 >
-                  {option.label}
+                  <span>{option.label}</span>
+                  {option.description && (
+                    <span
+                      className={cn(
+                        typography.caption,
+                        "font-normal",
+                        option.disabled && "text-gray-400",
+                      )}
+                    >
+                      {option.description}
+                    </span>
+                  )}
                 </button>
               ))}
             </div>
@@ -211,8 +246,8 @@ export function FinancialPanelBar({
   segments?: readonly { id: string; percent: number; color: string }[];
 }) {
   return (
-    <div className="flex flex-1 flex-col gap-px">
-      <div
+    <span className="flex flex-1 flex-col gap-px">
+      <span
         className="flex h-2 overflow-hidden rounded-sm"
         style={{
           width: `${Math.max(0, Math.min(100, percent))}%`,
@@ -220,7 +255,7 @@ export function FinancialPanelBar({
         }}
       >
         {segments?.map((s) => (
-          <div
+          <span
             key={s.id}
             className="transition-all"
             style={{
@@ -229,8 +264,8 @@ export function FinancialPanelBar({
             }}
           />
         ))}
-      </div>
-    </div>
+      </span>
+    </span>
   );
 }
 
@@ -266,8 +301,8 @@ export function FinancialPanelRankedRow({
           onClick={onClick}
           title={title ?? label}
           className={cn(
-            typography.label,
-            "w-24 shrink-0 truncate text-start text-foreground hover:text-un-blue-text hover:underline",
+            "text-xs font-normal",
+            "min-h-11 w-24 shrink-0 break-words text-start text-foreground hover:text-un-blue-text hover:underline sm:min-h-0 sm:truncate",
             labelClassName,
           )}
         >
@@ -277,7 +312,7 @@ export function FinancialPanelRankedRow({
         <span
           title={title ?? label}
           className={cn(
-            typography.label,
+            "text-xs font-normal",
             "w-24 shrink-0 truncate text-start text-foreground group-hover:text-un-blue-text group-hover:underline",
             labelClassName,
           )}

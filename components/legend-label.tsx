@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { Info } from "lucide-react";
 import { Tooltip } from "./tooltip";
 import { cn } from "../lib/utils";
 import { pillStyles } from "../lib/pill-styles";
@@ -9,6 +10,7 @@ import { typography } from "../lib/typography";
 export interface LegendLabelProps {
   color: string;
   showMarker?: boolean;
+  marker?: React.ReactNode;
   /** Optional patterned swatch, such as a striped CSS gradient. */
   swatchBackground?: string;
   label: string;
@@ -26,6 +28,7 @@ export interface LegendLabelProps {
 export function LegendLabel({
   color,
   showMarker = true,
+  marker,
   swatchBackground,
   label,
   explanation,
@@ -47,25 +50,27 @@ export function LegendLabel({
   );
   const content = (
     <>
-      {showMarker && (
-        <span
-          aria-hidden="true"
-          className={cn(
-            "shrink-0 rounded-full",
-            variant === "pill" ? "size-2.5" : "size-2",
-            onToggle && !selected && "opacity-35",
-          )}
-          style={{ backgroundColor: color, backgroundImage: swatchBackground }}
-        />
-      )}
-      <span
-        className={cn(
-          variant === "inline" &&
-            explanation &&
-            "underline decoration-dotted underline-offset-4",
-        )}
-      >
+      {showMarker &&
+        (marker ?? (
+          <span
+            aria-hidden="true"
+            className={cn(
+              "shrink-0 rounded-full",
+              variant === "pill" ? "size-2.5" : "size-2",
+              onToggle && !selected && "opacity-35",
+            )}
+            style={{ backgroundColor: color, backgroundImage: swatchBackground }}
+          />
+        ))}
+      <span>
         {label}
+        {variant === "inline" && explanation && (
+          // A quiet cue that the label explains itself on hover or focus.
+          <Info
+            aria-hidden="true"
+            className="ms-1 inline size-3.5 align-[-0.15em] text-gray-400"
+          />
+        )}
       </span>
     </>
   );

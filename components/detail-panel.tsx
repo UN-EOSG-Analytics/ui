@@ -243,19 +243,24 @@ export function DetailPanel({
             {eyebrow}
           </p>
         )}
-        <div className="flex items-start gap-3">
+        {/* Narrow panels: the controls take their own row above the title,
+            so the title keeps a readable width. wrap-reverse puts the
+            wrapped row on top; there, items-end aligns items to the top. */}
+        <div className="flex flex-wrap-reverse items-end gap-x-3 gap-y-2">
           <h2
             id={titleId}
             className={cn(
               typography.sectionTitle,
-              "min-w-0 flex-1 whitespace-normal break-words",
+              "min-w-[min(11rem,100%)] flex-1 whitespace-normal break-words",
               controls && "pt-1",
             )}
           >
             {title}
           </h2>
           {controls && (
-            <div className="flex shrink-0 items-center gap-1">{controls}</div>
+            <div className="ms-auto flex shrink-0 items-center gap-1">
+              {controls}
+            </div>
           )}
         </div>
         {subtitle && (

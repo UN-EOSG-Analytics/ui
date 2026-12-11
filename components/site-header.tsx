@@ -190,7 +190,7 @@ export function SiteHeader({
           {/* Mobile stacks wordmark over badge to preserve room beside the
               right-hand slot. */}
           <span className="flex flex-col items-start gap-1 md:flex-row md:items-center md:gap-2.5">
-            <span className="text-wordmark leading-none tracking-tight text-foreground">
+            <span className="text-wordmark leading-none tracking-tight whitespace-nowrap text-foreground max-[359px]:text-[1.375rem]">
               {/* Both halves are real text so the baseline lines up exactly;
                   same size, only the weight differs. */}
               <span className="hidden font-bold md:inline">{brand} </span>
@@ -243,13 +243,11 @@ export function SiteHeader({
                   type="button"
                   aria-label={mobileMenuLabel}
                   className={cn(
-                    "inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-md text-foreground/80 transition-colors hover:text-foreground focus-visible:ring-focus-ring focus-visible:ring-un-blue/50 focus-visible:outline-none lg:hidden",
-                    // A 36px target centers a 24px SVG. Menu's rounded 2px
-                    // stroke ends 3px inside that SVG, so move the target
-                    // outward by 6 + 3px to align its ink with the emblem.
+                    "inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-md text-foreground/80 transition-colors hover:text-foreground focus-visible:ring-focus-ring focus-visible:ring-un-blue/50 focus-visible:outline-none lg:hidden",
+                    // Offset the 44px target to align its 24px icon with the emblem.
                     compact
-                      ? "absolute -end-[9px] top-1/2 -translate-y-1/2"
-                      : "-me-[9px]",
+                      ? "absolute -end-[13px] top-1/2 -translate-y-1/2"
+                      : "-me-[13px]",
                   )}
                 >
                   <Menu aria-hidden className="size-6" />

@@ -13,6 +13,12 @@ export interface TooltipProps {
   width?: number;
   disabled?: boolean;
   interactive?: boolean;
+  /**
+   * Interactive only. "activates": a tap on the trigger runs its own action
+   * (such as opening details), so touch never opens the tooltip. "toggles"
+   * (default): a tap opens or closes the tooltip.
+   */
+  touch?: "toggles" | "activates";
 }
 
 /** Shared explanation tooltip with the portal's Radix positioning and appearance. */
@@ -22,11 +28,12 @@ export function Tooltip({
   width = 250,
   disabled = false,
   interactive = false,
+  touch = "toggles",
 }: TooltipProps) {
   if (disabled) return children;
   if (interactive)
     return (
-      <InteractiveTooltip content={content} width={width}>
+      <InteractiveTooltip content={content} width={width} touch={touch}>
         {children}
       </InteractiveTooltip>
     );
@@ -62,11 +69,17 @@ function InteractiveTooltip({
   children,
   content,
   width,
-}: Pick<TooltipProps, "children" | "content"> & { width: number }) {
+  touch,
+}: Pick<TooltipProps, "children" | "content"> & {
+  width: number;
+  touch: "toggles" | "activates";
+}) {
   const [open, setOpen] = React.useState(false);
   const trigger = React.useRef<HTMLElement | null>(null);
   const panel = React.useRef<HTMLDivElement>(null);
   const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Touch taps send emulated mouse and focus events; do not open for them.
+  const lastPointerType = React.useRef<string | null>(null);
   const id = React.useId();
   const cancelClose = React.useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
@@ -89,8 +102,28 @@ function InteractiveTooltip({
           id: child.props.id ?? id,
           "aria-haspopup": "dialog",
           "aria-expanded": open,
+          onPointerEnter: (event) => {
+            child.props.onPointerEnter?.(event);
+            lastPointerType.current = event.pointerType;
+          },
+          onPointerDown: (event) => {
+            child.props.onPointerDown?.(event);
+            lastPointerType.current = event.pointerType;
+          },
+          onClick: (event) => {
+            child.props.onClick?.(event);
+            cancelClose();
+            if (lastPointerType.current === "touch" && touch === "toggles") {
+              trigger.current = event.currentTarget;
+              setOpen((current) => !current);
+              return;
+            }
+            // Activation opens details; the preview must not stay on top.
+            if (touch === "activates") setOpen(false);
+          },
           onMouseEnter: (event) => {
             child.props.onMouseEnter?.(event);
+            if (lastPointerType.current === "touch") return;
             trigger.current = event.currentTarget;
             cancelClose();
             setOpen(true);
@@ -101,6 +134,7 @@ function InteractiveTooltip({
           },
           onFocus: (event) => {
             child.props.onFocus?.(event);
+            if (lastPointerType.current === "touch") return;
             trigger.current = event.currentTarget;
             cancelClose();
             setOpen(true);
@@ -111,6 +145,7 @@ function InteractiveTooltip({
           },
           onKeyDown: (event) => {
             child.props.onKeyDown?.(event);
+            lastPointerType.current = null;
             if (event.defaultPrevented) return;
             if (event.key === "Escape") {
               cancelClose();

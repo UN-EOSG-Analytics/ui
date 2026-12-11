@@ -3,7 +3,6 @@
 import type { ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { Tooltip } from "./tooltip";
-import { typography } from "../lib/typography";
 import { cn } from "../lib/utils";
 
 export interface FinancialBreakdownRowProps {
@@ -43,7 +42,7 @@ export function FinancialBreakdownRow({
             aria-expanded={onToggle ? expanded : undefined}
             onClick={onToggle}
             className={cn(
-              typography.label,
+              "text-xs font-normal",
               "group grid min-h-8 w-full min-w-0 grid-cols-[1.5rem_minmax(0,1fr)_4rem_5.5rem] items-center gap-x-2 rounded-sm px-1 py-0.5 text-start hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-un-blue sm:grid-cols-[1.5rem_minmax(0,1fr)_5rem_6rem] sm:gap-x-3",
             )}
           >
@@ -66,10 +65,7 @@ export function FinancialBreakdownRow({
             </span>
             {bar}
             <span
-              className={cn(
-                typography.numeric,
-                "justify-self-end whitespace-nowrap text-foreground",
-              )}
+              className="justify-self-end text-xs whitespace-nowrap text-foreground tabular-nums"
             >
               {value}
             </span>

@@ -27,6 +27,8 @@ export interface SecondaryHeaderProps {
   containerClassName?: string;
   /** Keeps client-side routing in framework-specific consumers. */
   renderLink?: (props: SecondaryHeaderLinkProps) => ReactNode;
+  /** A control at the end of the row, outside the navigation, e.g. a year selector. */
+  trailing?: ReactNode;
 }
 
 const secondaryHeaderTransparencyClasses: Record<
@@ -48,6 +50,7 @@ export function SecondaryHeader({
   className,
   containerClassName = "max-w-6xl px-6 md:px-12 lg:px-16",
   renderLink,
+  trailing,
 }: SecondaryHeaderProps) {
   return (
     <div
@@ -57,9 +60,10 @@ export function SecondaryHeader({
         className,
       )}
     >
+      <div className={cn("mx-auto flex items-center gap-3", containerClassName)}>
       <nav
         aria-label={label}
-        className={cn("mx-auto flex overflow-x-auto", containerClassName)}
+        className="flex min-w-0 flex-1 overflow-x-auto"
       >
         {items.map((item) => {
           const active = activeHref === item.href;
@@ -82,6 +86,8 @@ export function SecondaryHeader({
           );
         })}
       </nav>
+      {trailing && <div className="shrink-0">{trailing}</div>}
+      </div>
     </div>
   );
 }

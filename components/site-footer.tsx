@@ -229,11 +229,12 @@ export function SiteFooter({
         <div aria-hidden className="mt-4 mb-[19px] border-t border-[#5b5b5b]" />
 
         <nav aria-label={labels.linksNavigation}>
-          <ul className="flex flex-wrap justify-end gap-y-2 text-xs leading-[14px] font-medium tracking-[0.77px] uppercase">
+          {/* Phones: two columns without separators, so no bar ends a line. */}
+          <ul className="flex flex-wrap justify-end gap-y-2 text-xs leading-[14px] font-medium tracking-[0.77px] uppercase max-sm:grid max-sm:grid-cols-2 max-sm:gap-x-4 max-sm:gap-y-0">
             {order.map((key) => (
               <li
                 key={key}
-                className="border-e-[3px] border-[#808080] ps-2.5 pe-[13px] last:border-e-0 last:pe-0"
+                className="border-e-[3px] border-[#808080] ps-2.5 pe-[13px] last:border-e-0 last:pe-0 max-sm:flex max-sm:min-h-11 max-sm:items-center max-sm:border-e-0 max-sm:p-0"
               >
                 <ExternalLink
                   href={unUrl(LINK_PATHS[key], lang)}
@@ -247,7 +248,7 @@ export function SiteFooter({
             {extraLinks.map(({ label, href }) => (
               <li
                 key={href}
-                className="border-e-[3px] border-[#808080] ps-2.5 pe-[13px] last:border-e-0 last:pe-0"
+                className="border-e-[3px] border-[#808080] ps-2.5 pe-[13px] last:border-e-0 last:pe-0 max-sm:flex max-sm:min-h-11 max-sm:items-center max-sm:border-e-0 max-sm:p-0"
               >
                 <a href={href} className="hover:underline">
                   {label}

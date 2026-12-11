@@ -4,6 +4,7 @@ import * as React from "react";
 import * as PopoverPrimitive from "@radix-ui/react-popover";
 import { Check, ChevronDown } from "lucide-react";
 import { cn } from "../lib/utils";
+import { pillStyles } from "../lib/pill-styles";
 import { typography } from "../lib/typography";
 import { SearchInput } from "./search-input";
 import { Button } from "./button";
@@ -39,6 +40,11 @@ export interface FilterPopoverProps {
   searchLabel?: string;
   clearLabel?: string;
   className?: string;
+  /**
+   * "pill": the trigger matches the pill selectors (as in
+   * HierarchicalMultiSelect), for toolbars beside them. Default: a button.
+   */
+  variant?: "button" | "pill";
 }
 
 export function FilterPopover({
@@ -50,6 +56,7 @@ export function FilterPopover({
   searchLabel = "Search options",
   clearLabel = "Clear",
   className,
+  variant = "button",
 }: FilterPopoverProps) {
   const [term, setTerm] = React.useState("");
   const showSearch = options.length > searchThreshold;
@@ -69,21 +76,40 @@ export function FilterPopover({
   return (
     <PopoverPrimitive.Root>
       <PopoverPrimitive.Trigger asChild>
-        <Button
-          variant="outline"
-          size="sm"
-          className={cn(
-            selected.length > 0 &&
-              "border-un-blue bg-un-blue-surface text-accent-foreground",
-            className,
-          )}
-        >
-          {label}
-          {selected.length > 0 && (
-            <span className="tabular-nums">({selected.length})</span>
-          )}
-          <ChevronDown className="opacity-60" />
-        </Button>
+        {variant === "pill" ? (
+          <button
+            type="button"
+            className={cn(
+              pillStyles,
+              "bg-secondary transition-colors hover:bg-muted data-[state=open]:border-gray-400 data-[state=open]:bg-muted",
+              selected.length > 0 && "border-un-blue bg-un-blue-surface",
+              className,
+            )}
+          >
+            <span>{label}</span>
+            {selected.length > 0 && (
+              <span className="tabular-nums">({selected.length})</span>
+            )}
+            <ChevronDown className="h-3 w-3" aria-hidden="true" />
+          </button>
+        ) : (
+          <Button
+            variant="outline"
+            size="sm"
+            className={cn(
+              "pointer-coarse:h-10",
+              selected.length > 0 &&
+                "border-un-blue bg-un-blue-surface text-accent-foreground",
+              className,
+            )}
+          >
+            {label}
+            {selected.length > 0 && (
+              <span className="tabular-nums">({selected.length})</span>
+            )}
+            <ChevronDown className="opacity-60" />
+          </Button>
+        )}
       </PopoverPrimitive.Trigger>
 
       <PopoverPrimitive.Portal>

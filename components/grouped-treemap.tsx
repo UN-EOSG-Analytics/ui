@@ -5,13 +5,19 @@ import { ChartFrame } from "./chart-frame";
 
 import * as React from "react";
 import { createPortal } from "react-dom";
+import { ArrowRight, LayoutDashboard, List } from "lucide-react";
 import {
   layoutGroupedTreemap,
+  OTHER_ROWS_KEY,
+  resolveTreemapZoom,
   type GroupedTreemapLayoutOptions,
   type TreemapRect,
+  type TreemapZoomStep,
 } from "../lib/grouped-treemap-layout";
 import { typography } from "../lib/typography";
 import { cn } from "../lib/utils";
+import { RankedDetailList, type RankedDetailItem } from "./ranked-detail-list";
+import { SegmentedControl } from "./segmented-control";
 import { ChartHeader } from "./chart-header";
 import { SearchInput } from "./search-input";
 import {
@@ -22,10 +28,20 @@ import {
   treemapTileLayoutTransitionClassName,
 } from "./treemap-tile-interaction";
 
+const NARROW_QUERY = "(max-width: 639px)";
+const useIsomorphicLayoutEffect =
+  typeof window === "undefined" ? React.useEffect : React.useLayoutEffect;
+
 export {
+  chooseSeparateRowCount,
   layoutBalancedTreemap,
   layoutGroupedTreemap,
+  OTHER_ROWS_KEY,
+  resolveTreemapZoom,
+  treemapAreaError,
   type GroupedTreemapLayoutOptions,
+  type ResolvedTreemapZoom,
+  type TreemapZoomStep,
   type GroupedTreemapLeafLayout,
   type GroupedTreemapRowLayout,
   type GroupedTreemapSubgroupLayout,
@@ -44,6 +60,8 @@ export interface GroupedTreemapSegment<TSegment = unknown> {
   key: string;
   label: string;
   value: number;
+  /** Printed value label when layout uses a common converted area scale. */
+  valueLabel?: string;
   color: string;
   data?: TSegment;
 }
@@ -51,7 +69,14 @@ export interface GroupedTreemapSegment<TSegment = unknown> {
 export interface GroupedTreemapLeaf<TLeaf = unknown, TSegment = unknown> {
   key: string;
   label: string;
+  /** Unabbreviated name. Shown on hover and focus when it differs from `label`. */
+  fullLabel?: string;
+  listLabel?: string;
+  listNote?: string;
+  listValueLabel?: string;
   value: number;
+  /** Printed value label when layout uses a common converted area scale. */
+  valueLabel?: string;
   /** Optional area weight; displayed values remain the published value. */
   layoutValue?: number;
   color?: string;
@@ -61,6 +86,10 @@ export interface GroupedTreemapLeaf<TLeaf = unknown, TSegment = unknown> {
   paleFill?: boolean;
   /** Optional inset outline for leaves with pale fills. */
   borderColor?: string;
+  /** Width of the inset outline in pixels. Defaults to one. */
+  borderWidth?: number;
+  /** Optional fraction of the tile height outlined from the top. */
+  borderFraction?: number;
   /** Localized context appended only to the assistive leaf description. */
   accessibleDescription?: string;
   data?: TLeaf;
@@ -75,6 +104,8 @@ export interface GroupedTreemapSubgroup<
 > {
   key: string;
   label: string;
+  /** Printed value label when layout uses a common converted area scale. */
+  valueLabel?: string;
   data?: TSubgroup;
   labelVisibility?: TreemapSubgroupLabelVisibility;
   leaves: readonly GroupedTreemapLeaf<TLeaf, TSegment>[];
@@ -88,6 +119,8 @@ export interface GroupedTreemapRow<
 > {
   key: string;
   label: string;
+  /** Printed value label when layout uses a common converted area scale. */
+  valueLabel?: string;
   labelColor?: string;
   /** Published group total when it differs from the sum of displayed leaves. */
   value?: number;
@@ -97,6 +130,48 @@ export interface GroupedTreemapRow<
   /** Direct leaves are normalized into an implicit, tooltip-only subgroup. */
   leaves?: readonly GroupedTreemapLeaf<TLeaf, TSegment>[];
 }
+
+/** Localized copy of the group zoom. */
+export interface GroupedTreemapZoomLabels {
+  /** Name of the breadcrumb navigation. */
+  navigation?: string;
+  /** Visible text of the first breadcrumb. */
+  all?: string;
+  /** Accessible name of the first breadcrumb. */
+  backToAll?: string;
+  /** Accessible name of a group label that zooms in. */
+  zoomInto?: (groupLabel: string, total: string) => string;
+  /** Live-region text after a zoom. */
+  showing?: (groupLabel: string, count: number) => string;
+  /** Live-region text after zooming out to the top. */
+  showingAll?: string;
+}
+
+const DEFAULT_ZOOM_LABELS: Required<GroupedTreemapZoomLabels> = {
+  navigation: "Chart zoom",
+  all: "All",
+  backToAll: "Back to all",
+  zoomInto: (groupLabel, total) => `${groupLabel}, ${total}. Zoom in`,
+  showing: (groupLabel, count) =>
+    `Showing ${groupLabel}: ${count} ${count === 1 ? "item" : "items"}.`,
+  showingAll: "Showing all groups.",
+};
+
+export interface GroupedTreemapViewLabels {
+  /** Accessible name of the chart/list view control. */
+  view?: string;
+  chart?: string;
+  list?: string;
+  /** Accessible name of the ranked list. */
+  listName?: string;
+}
+
+const DEFAULT_VIEW_LABELS: Required<GroupedTreemapViewLabels> = {
+  view: "Data view",
+  chart: "Chart",
+  list: "List",
+  listName: "Ranked chart data",
+};
 
 export interface GroupedTreemapSummary {
   key: string;
@@ -166,14 +241,61 @@ export interface GroupedTreemapProps<
   /** Optional compact control rendered beside search in the plot toolbar. */
   searchAccessory?: React.ReactNode;
   yearControl?: React.ReactNode;
+  /** Filter pills above the row containing the view, year, and search controls. */
+  filterControls?: React.ReactNode;
+  /** Controls before the Chart/List selector in the main toolbar. */
+  leadingControls?: React.ReactNode;
   controls?: React.ReactNode;
+  controlsClassName?: string;
   /** Additional controls below the main toolbar. */
   secondaryControls?: React.ReactNode;
   hideHeader?: boolean;
+  hideList?: boolean;
+  /**
+   * The first view on screens narrower than 640px. Small tiles cannot show
+   * their names there, so the ranked list is the default. The user's own
+   * choice is kept when the screen size changes.
+   */
+  narrowView?: "chart" | "list";
+  /**
+   * "start": the Chart / List choice is a small icon toggle first in the
+   * toolbar, before the content controls. "toolbar" (default): a text toggle
+   * after `leadingControls`.
+   */
+  viewControlPlacement?: "toolbar" | "start";
+  /** Filtered records without chart geometry, such as nonpositive amounts. */
+  additionalListItems?: readonly RankedDetailItem[];
   footer?: React.ReactNode;
-  /** Extra label space above each row; use with input order and no consolidation. */
+  /**
+   * Height in pixels of a label band above each row (name, total, colour
+   * bar). The tiles are laid out on the remaining area, so their areas stay
+   * in proportion to their values. In value order, rows too small for a band
+   * merge into one "Other (n)" row. Needs `showRowLabels`.
+   */
   rowLabelSpace?: number;
+  /** Label of the merged small rows in a banded layout. */
+  otherRowsLabel?: (count: number) => string;
   showRowLabels?: boolean;
+  /**
+   * Key of the leaf whose details are open. That tile gets an outline and
+   * `aria-current`; the fills of the other tiles are dimmed. `null` means
+   * no selection.
+   */
+  selectedId?: string | null;
+  /**
+   * Banded layouts: a group label zooms into its group, so that its small
+   * tiles become large. A breadcrumb ("All › group") and Escape zoom out.
+   * Defaults to true; needs `rowLabelSpace`.
+   */
+  zoomable?: boolean;
+  /**
+   * Controlled zoom path (row keys; `OTHER_ROWS_KEY` for merged small rows).
+   * Without it, the chart keeps its own zoom state.
+   */
+  zoomPath?: readonly string[];
+  onZoomPathChange?: (path: string[]) => void;
+  zoomLabels?: GroupedTreemapZoomLabels;
+  viewLabels?: GroupedTreemapViewLabels;
   summaries?: readonly GroupedTreemapSummary[];
   /** Label for the automatically derived total used when summaries are absent. */
   totalLabel: React.ReactNode;
@@ -212,11 +334,10 @@ function layoutLeafKey(rowKey: string, subgroupKey: string, leafKey: string) {
 }
 
 function useElementSize<T extends HTMLElement>() {
-  const ref = React.useRef<T>(null);
+  const [element, setElement] = React.useState<T | null>(null);
   const [size, setSize] = React.useState({ width: 0, height: 0 });
 
   React.useEffect(() => {
-    const element = ref.current;
     if (!element) return;
     const update = (width: number, height: number) => {
       setSize((current) =>
@@ -232,9 +353,162 @@ function useElementSize<T extends HTMLElement>() {
     });
     observer.observe(element);
     return () => observer.disconnect();
-  }, []);
+  }, [element]);
 
-  return [ref, size] as const;
+  return [setElement, size] as const;
+}
+
+// Desktop leaf text: 12px semibold, 15px lines, 8px padding per side.
+const TILE_CHAR_WIDTH = 6.8;
+const TILE_LINE_HEIGHT = 15;
+const TILE_PADDING = 16;
+// Room for the corner arrow (28px badge and its 6px inset).
+const TILE_ARROW_SPACE = 34;
+const MAGNIFIED_MIN_WIDTH = 128;
+const MAGNIFIED_MAX_WIDTH = 248;
+// Space between the pointer and the preview above it.
+const MAGNIFIED_POINTER_GAP = 14;
+
+/** Estimated line count of greedily wrapped text in a given width. */
+function estimateWrappedLines(text: string, width: number): number {
+  const perLine = Math.floor(width / TILE_CHAR_WIDTH);
+  if (perLine < 1) return Infinity;
+  let lines = 1;
+  let used = 0;
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    if (word.length > perLine) return Infinity;
+    const needed = used === 0 ? word.length : used + 1 + word.length;
+    if (needed <= perLine) {
+      used = needed;
+    } else {
+      lines += 1;
+      used = word.length;
+    }
+  }
+  return lines;
+}
+
+/**
+ * Hover treatment of an activatable leaf. "tile": the tile itself shows the
+ * full name and an arrow. "magnify": the tile is too small for that, so a
+ * larger copy of it opens in place.
+ */
+function leafHoverMode(
+  name: string,
+  rect: TreemapRect,
+  { labelShown, valueShown, compact }: {
+    labelShown: boolean;
+    valueShown: boolean;
+    compact: boolean;
+  },
+): "tile" | "magnify" {
+  if (!labelShown || rect.width < 64 || rect.height < 48) return "magnify";
+  const width = rect.width - TILE_PADDING;
+  if (compact) {
+    return estimateWrappedLines(name, width - TILE_ARROW_SPACE - 64) <= 1
+      ? "tile"
+      : "magnify";
+  }
+  // The name sits at the bottom. It may use the full width until it reaches
+  // the arrow at the top.
+  const nameHeight =
+    rect.height - TILE_PADDING - (valueShown ? TILE_LINE_HEIGHT : 0);
+  const fullWidthLines = Math.floor(
+    (nameHeight - TILE_ARROW_SPACE) / TILE_LINE_HEIGHT,
+  );
+  const lines = estimateWrappedLines(name, width);
+  if (lines <= fullWidthLines) return "tile";
+  return estimateWrappedLines(name, width - TILE_ARROW_SPACE) <=
+    Math.floor(nameHeight / TILE_LINE_HEIGHT)
+    ? "tile"
+    : "magnify";
+}
+
+/** The "opens details" cue on an activatable tile. */
+function TileArrow({ className, color }: { className?: string; color?: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "pointer-events-none flex size-7 shrink-0 items-center justify-center rounded-full bg-un-white shadow-md",
+        className,
+      )}
+      style={{ color: color ?? "var(--color-un-black)" }}
+    >
+      <ArrowRight className="size-4" strokeWidth={2.5} />
+    </span>
+  );
+}
+
+interface MagnifiedLeaf {
+  key: string;
+  /** Viewport point the preview sits above: the pointer, or the focused tile. */
+  anchor: { x: number; y: number };
+  name: string;
+  value: React.ReactNode;
+  color: string;
+  textColor?: string;
+}
+
+/**
+ * A larger copy of a small tile, shown above the pointer like a tooltip, so
+ * the pointer and the tiles around it stay visible.
+ */
+function MagnifiedTile({ leaf }: { leaf: MagnifiedLeaf }) {
+  const ref = React.useRef<HTMLDivElement>(null);
+  const [height, setHeight] = React.useState<number | null>(null);
+  React.useLayoutEffect(() => {
+    if (ref.current) setHeight(ref.current.offsetHeight);
+  }, [leaf.key, leaf.name, leaf.value]);
+  if (typeof document === "undefined") return null;
+  const viewportWidth = document.documentElement.clientWidth;
+  const width = Math.min(
+    viewportWidth - 16,
+    MAGNIFIED_MAX_WIDTH,
+    Math.max(
+      MAGNIFIED_MIN_WIDTH,
+      Math.max(
+        leaf.name.length,
+        typeof leaf.value === "string" ? leaf.value.length : 8,
+      ) *
+        TILE_CHAR_WIDTH +
+        TILE_PADDING +
+        TILE_ARROW_SPACE,
+    ),
+  );
+  const left = Math.max(
+    8,
+    Math.min(leaf.anchor.x - width / 2, viewportWidth - width - 8),
+  );
+  const ownHeight = height ?? 0;
+  // Above the pointer; below it when there is no room above.
+  const above = leaf.anchor.y - MAGNIFIED_POINTER_GAP - ownHeight >= 8;
+  const top = above
+    ? leaf.anchor.y - MAGNIFIED_POINTER_GAP - ownHeight
+    : leaf.anchor.y + MAGNIFIED_POINTER_GAP + 8;
+  return createPortal(
+    <div
+      ref={ref}
+      aria-hidden="true"
+      data-treemap-magnified=""
+      className="pointer-events-none fixed z-50 flex flex-col gap-1 p-2 text-xs leading-tight text-white shadow-[0_0_0_2px_var(--color-un-white),0_8px_24px_rgba(0,0,0,0.28)]"
+      style={{
+        left,
+        top,
+        width,
+        backgroundColor: leaf.color,
+        color: leaf.textColor,
+        visibility: height === null ? "hidden" : undefined,
+      }}
+    >
+      <span className="flex items-start justify-between gap-2">
+        <span className="min-w-0 font-semibold break-words">{leaf.name}</span>
+        <TileArrow color={leaf.color} className="-me-0.5 -mt-0.5" />
+      </span>
+      <span className="tabular-nums">{leaf.value}</span>
+    </div>,
+    document.body,
+  );
 }
 
 function rectStyle(rect: TreemapRect): React.CSSProperties {
@@ -283,9 +557,10 @@ function normalizeRows<TRow, TSubgroup, TLeaf, TSegment>(
           ),
         }))
         .filter((subgroup) =>
-          subgroup.leaves.some(
-            (leaf) => Number.isFinite(leaf.value) && leaf.value > 0,
-          ),
+          subgroup.leaves.some((leaf) => {
+            const weight = leaf.layoutValue ?? leaf.value;
+            return Number.isFinite(weight) && weight > 0;
+          }),
         );
       return { ...row, subgroups };
     })
@@ -340,12 +615,12 @@ function DefaultTooltip<TRow, TSubgroup, TLeaf, TSegment>({
           label,
           color: index === 0 ? context.row.color : undefined,
         }))}
-      total={{ label: "Total", value: formatValue(context.leaf.value) }}
+      total={{ label: "Total", value: context.leaf.valueLabel ?? formatValue(context.leaf.value) }}
       rows={context.leaf.segments
         ?.filter((segment) => Number.isFinite(segment.value))
         .map((segment) => ({
           label: segment.label,
-          value: formatValue(segment.value),
+          value: segment.valueLabel ?? formatValue(segment.value),
           color: segment.color,
           share:
             segment.value >= 0 && context.leaf.value > 0
@@ -375,12 +650,25 @@ export function GroupedTreemap<
   search,
   searchAccessory,
   yearControl,
+  filterControls,
+  leadingControls,
   controls,
+  controlsClassName,
   secondaryControls,
   hideHeader = false,
+  hideList = false,
+  viewControlPlacement = "toolbar",
+  additionalListItems = [],
   footer,
   rowLabelSpace = 0,
+  otherRowsLabel = (count) => `Other (${count})`,
   showRowLabels = true,
+  selectedId,
+  zoomable = true,
+  zoomPath: controlledZoomPath,
+  onZoomPathChange,
+  zoomLabels: zoomLabelOverrides,
+  viewLabels: viewLabelOverrides,
   summaries,
   totalLabel,
   sources,
@@ -396,14 +684,32 @@ export function GroupedTreemap<
   leafLabelMinHeight,
   leafValueMinWidth,
   leafValueMinHeight,
+  narrowView = "list",
 }: GroupedTreemapProps<TRow, TSubgroup, TLeaf, TSegment>) {
   const componentId = React.useId();
+  const [view, setView] = React.useState<"chart" | "list">("chart");
+  useIsomorphicLayoutEffect(() => {
+    if (window.matchMedia(NARROW_QUERY).matches) setView(narrowView);
+    // Only the first view depends on the screen; later the user decides.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const showList = view === "list" && !hideList;
   const [containerRef, size] = useElementSize<HTMLDivElement>();
   const [activeTooltip, setActiveTooltip] = React.useState<{
     key: string;
     target: DOMRect;
     content: React.ReactNode;
   } | null>(null);
+  /** The activatable leaf under the pointer or keyboard focus. */
+  const [hoveredLeaf, setHoveredLeaf] = React.useState<string | null>(null);
+  const [magnifiedLeaf, setMagnifiedLeaf] =
+    React.useState<MagnifiedLeaf | null>(null);
+  const clearLeafHover = React.useCallback((key?: string) => {
+    setHoveredLeaf((current) => (key === undefined || current === key ? null : current));
+    setMagnifiedLeaf((current) =>
+      key === undefined || current?.key === key ? null : current,
+    );
+  }, []);
   const normalized = React.useMemo(
     () => normalizeRows(rows, search),
     [rows, search],
@@ -456,43 +762,177 @@ export function GroupedTreemap<
       ),
     [normalized],
   );
-  const geometry = React.useMemo(() => {
-    const labelSpace = Math.max(0, rowLabelSpace);
-    const rows = layoutGroupedTreemap(
-      normalized.map((row) => ({
-        key: row.key,
-        subgroups: row.subgroups.map((subgroup) => ({
-          key: subgroup.key,
-          leaves: subgroup.leaves.map((leaf) => ({
-            key: layoutLeafKey(row.key, subgroup.key, leaf.key),
-            value: leaf.layoutValue ?? leaf.value,
-          })),
+  const banded = showRowLabels && rowLabelSpace > 0;
+  const canZoom = banded && zoomable;
+  const zoomLabels = { ...DEFAULT_ZOOM_LABELS, ...zoomLabelOverrides };
+  const viewLabels = { ...DEFAULT_VIEW_LABELS, ...viewLabelOverrides };
+  const [ownZoomPath, setOwnZoomPath] = React.useState<readonly string[]>([]);
+  const requestedZoomPath = controlledZoomPath ?? ownZoomPath;
+  // The breadcrumb strip at the top of a zoomed plot.
+  const crumbHeight = rowLabelSpace + 4;
+  const zoom = React.useMemo(() => {
+    const layoutRows = normalized.map((row) => ({
+      key: row.key,
+      subgroups: row.subgroups.map((subgroup) => ({
+        key: subgroup.key,
+        leaves: subgroup.leaves.map((leaf) => ({
+          key: layoutLeafKey(row.key, subgroup.key, leaf.key),
+          value: leaf.layoutValue ?? leaf.value,
         })),
       })),
+    }));
+    const bounds = { x: 0, y: 0, width: size.width, height: size.height };
+    const options = banded
+      ? { ...layout, rowBandHeight: rowLabelSpace }
+      : layout ?? {};
+    return resolveTreemapZoom(
+      layoutRows,
+      bounds,
       {
         x: 0,
-        y: 0,
+        y: crumbHeight,
         width: size.width,
-        height: Math.max(0, size.height - labelSpace * normalized.length),
+        height: Math.max(0, size.height - crumbHeight),
       },
-      layout,
+      options,
+      canZoom ? requestedZoomPath : [],
     );
-    return rows.map((row, index) => {
-      const offset = labelSpace * (index + 1);
-      return {
-        ...row,
-        rect: { ...row.rect, y: row.rect.y + labelSpace * index },
-        subgroups: row.subgroups.map((subgroup) => ({
-          ...subgroup,
-          rect: { ...subgroup.rect, y: subgroup.rect.y + offset },
-          leaves: subgroup.leaves.map((leaf) => ({
-            ...leaf,
-            rect: { ...leaf.rect, y: leaf.rect.y + offset },
-          })),
-        })),
-      };
-    });
-  }, [layout, normalized, rowLabelSpace, size.height, size.width]);
+  }, [
+    banded,
+    canZoom,
+    crumbHeight,
+    layout,
+    normalized,
+    requestedZoomPath,
+    rowLabelSpace,
+    size.height,
+    size.width,
+  ]);
+  const geometry = zoom.layout;
+  const zoomed = zoom.path.length > 0;
+  // The last step is one row: its label is the "here" of the breadcrumb.
+  const zoomedRowKey =
+    zoomed && zoom.path[zoom.path.length - 1] !== OTHER_ROWS_KEY
+      ? zoom.path[zoom.path.length - 1]
+      : null;
+  const plotElement = React.useRef<HTMLDivElement | null>(null);
+  const setPlotElement = React.useCallback(
+    (element: HTMLDivElement | null) => {
+      plotElement.current = element;
+      containerRef(element);
+    },
+    [containerRef],
+  );
+  const [zoomAnnouncement, setZoomAnnouncement] = React.useState("");
+  /** Where focus goes once the zoomed level is drawn. */
+  const pendingZoomFocus = React.useRef<
+    | { to: "tile" }
+    | { to: "band"; key: string }
+    | { to: "back" }
+    | null
+  >(null);
+  const stepLabel = React.useCallback(
+    (step: TreemapZoomStep) =>
+      step.key === OTHER_ROWS_KEY
+        ? otherRowsLabel(step.rowKeys.length)
+        : normalized.find((row) => row.key === step.key)?.label ?? step.key,
+    [normalized, otherRowsLabel],
+  );
+  const changeZoom = React.useCallback(
+    (next: string[], focus: NonNullable<typeof pendingZoomFocus.current>) => {
+      pendingZoomFocus.current = focus;
+      setActiveTooltip(null);
+      clearLeafHover();
+      if (onZoomPathChange) onZoomPathChange(next);
+      if (!controlledZoomPath) setOwnZoomPath(next);
+    },
+    [controlledZoomPath, onZoomPathChange, clearLeafHover],
+  );
+  const zoomIn = (key: string, byKeyboard: boolean) =>
+    changeZoom([...zoom.path, key], byKeyboard ? { to: "tile" } : { to: "back" });
+  const zoomOutTo = (depth: number) => {
+    const left = zoom.path[depth];
+    changeZoom(zoom.path.slice(0, depth), left ? { to: "band", key: left } : { to: "tile" });
+  };
+  // Announce and move focus once the new level is on screen.
+  const zoomKey = zoom.path.join("\u001f");
+  const previousZoomKey = React.useRef(zoomKey);
+  React.useEffect(() => {
+    if (previousZoomKey.current !== zoomKey) {
+      previousZoomKey.current = zoomKey;
+      const last = zoom.steps[zoom.steps.length - 1];
+      setZoomAnnouncement(
+        last
+          ? zoomLabels.showing(
+              stepLabel(last),
+              geometry.reduce(
+                (sum, row) =>
+                  sum +
+                  row.subgroups.reduce(
+                    (count, subgroup) => count + subgroup.leaves.length,
+                    0,
+                  ),
+                0,
+              ),
+            )
+          : zoomLabels.showingAll,
+      );
+    }
+    const target = pendingZoomFocus.current;
+    const plot = plotElement.current;
+    if (!target || !plot) return;
+    const element =
+      target.to === "band"
+        ? (Array.from(
+            plot.querySelectorAll<HTMLElement>("[data-treemap-zoom-row]"),
+          ).find(
+            (candidate) =>
+              candidate.dataset.treemapZoomRow === target.key ||
+              candidate.dataset.treemapZoomMembers
+                ?.split("\u001f")
+                .includes(target.key),
+          ) ?? plot.querySelector<HTMLElement>("[data-treemap-tile]"))
+        : target.to === "back"
+          ? plot.querySelector<HTMLElement>("[data-treemap-zoom-back]")
+          : plot.querySelector<HTMLElement>("[data-treemap-tile]");
+    // Wait for the new level; a controlled path comes back a render later.
+    if (!element) return;
+    pendingZoomFocus.current = null;
+    element.focus({ preventScroll: true });
+  });
+  // Escape zooms out one level when focus is in the chart. This listener runs
+  // before a side panel's own Escape (document, capture), which then sees the
+  // handled event and stays open.
+  const zoomOutRef = React.useRef<() => void>(() => {});
+  zoomOutRef.current = () => zoomOutTo(zoom.path.length - 1);
+  React.useEffect(() => {
+    if (!zoomed) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      const target = event.target;
+      const plot = plotElement.current;
+      if (!(target instanceof Node) || !plot?.contains(target)) return;
+      if (
+        target instanceof HTMLElement &&
+        (target.isContentEditable ||
+          ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))
+      )
+        return;
+      event.preventDefault();
+      zoomOutRef.current();
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [zoomed]);
+  const hasSelection =
+    selectedId != null &&
+    normalized.some((row) =>
+      row.subgroups.some((subgroup) =>
+        subgroup.leaves.some((leaf) => leaf.key === selectedId),
+      ),
+    );
+  // Touch taps send emulated mouse events; show no hover tooltip for them.
+  const lastPointerType = React.useRef<string | null>(null);
 
   const showTooltip = React.useCallback(
     (
@@ -504,6 +944,14 @@ export function GroupedTreemap<
       context: GroupedTreemapTooltipContext<TRow, TSubgroup, TLeaf, TSegment>,
     ) => {
       if (interactiveTooltip) return;
+      // A tap on an activatable tile opens its details, not a hover preview.
+      // Tiles without an action keep their tap-to-show tooltip (onPointerUp).
+      if (
+        context.leaf.onActivate &&
+        lastPointerType.current === "touch" &&
+        event.type !== "pointerup"
+      )
+        return;
       setActiveTooltip({
         key,
         target: event.currentTarget.getBoundingClientRect(),
@@ -517,6 +965,49 @@ export function GroupedTreemap<
     [formatValue, renderTooltip, interactiveTooltip],
   );
 
+  const listItems = showList
+    ? normalized.flatMap((row) =>
+        row.subgroups.flatMap((subgroup) =>
+          subgroup.leaves.flatMap((leaf) => {
+            const weight = leaf.layoutValue ?? leaf.value;
+            if (!Number.isFinite(leaf.value) || !Number.isFinite(weight) || weight <= 0) return [];
+            return [{
+              id: layoutLeafKey(row.key, subgroup.key, leaf.key),
+              label: leaf.listLabel ?? leaf.label,
+              description: leaf.listNote,
+              amount: leaf.value,
+              value: leaf.listValueLabel ?? leaf.valueLabel ?? formatValue(leaf.value),
+              weight,
+              color: row.color ?? leaf.borderColor ?? leaf.color,
+              group: { key: row.key, label: row.label, color: row.color },
+              subgroup: subgroup.implicit || subgroup.label === row.label ||
+                (subgroup.leaves.length === 1 && subgroup.label === leaf.label)
+                ? undefined
+                : { key: subgroup.key, label: subgroup.label },
+              onOpen: leaf.onActivate ? () => leaf.onActivate?.(leaf) : undefined,
+            }];
+          }),
+        ),
+      )
+    : [];
+  const viewAtStart = viewControlPlacement === "start" && !hideHeader;
+  const viewControl = !hideList && (
+    <SegmentedControl
+      label={viewLabels.view}
+      iconOnly={viewAtStart}
+      options={[
+        { value: "chart", label: viewLabels.chart, icon: <LayoutDashboard aria-hidden="true" /> },
+        { value: "list", label: viewLabels.list, icon: <List aria-hidden="true" /> },
+      ]}
+      value={view}
+      onValueChange={(value) => {
+        setView(value === "list" ? "list" : "chart");
+        setActiveTooltip(null);
+        clearLeafHover();
+      }}
+    />
+  );
+
   return (
     <ChartFrame
       className={className}
@@ -524,10 +1015,15 @@ export function GroupedTreemap<
       header={
         !hideHeader && (
           <>
+            {filterControls && <div className="mb-3">{filterControls}</div>}
             <ChartHeader
               yearControl={yearControl}
+              controlsClassName={controlsClassName}
               controls={
                 <>
+                  {viewAtStart && viewControl}
+                  {leadingControls}
+                  {!viewAtStart && viewControl}
                   {controls}
                   {searchAccessory}
                 </>
@@ -545,7 +1041,7 @@ export function GroupedTreemap<
                     }
                     showClear
                     onClear={() => search.onChange("")}
-                    className="w-full sm:w-48"
+                    className="h-11 w-full text-base sm:h-9 sm:w-48 sm:text-sm"
                   />
                 ) : undefined
               }
@@ -555,8 +1051,13 @@ export function GroupedTreemap<
         )
       }
     >
+      {hideHeader && viewControl}
+      {showList ? (
+        <RankedDetailList label={viewLabels.listName} items={[...listItems, ...additionalListItems]} empty={emptyContent} />
+      ) : (
       <div
-        ref={containerRef}
+        ref={setPlotElement}
+        data-treemap-zoomed={zoomed && size.width > 0 ? "" : undefined}
         className={cn(
           "relative h-[var(--grouped-treemap-height)] w-full overflow-hidden bg-un-white",
           plotClassName,
@@ -569,67 +1070,245 @@ export function GroupedTreemap<
           } as React.CSSProperties
         }
       >
+        {zoomed && size.width > 0 && (
+          <nav
+            aria-label={zoomLabels.navigation}
+            className="absolute inset-x-0 top-0 z-30 flex items-center gap-1 overflow-hidden border-b border-border bg-un-white text-sm"
+            style={{ height: crumbHeight - 2 }}
+          >
+            <ol className="flex min-w-0 items-center gap-1">
+              <li className="shrink-0">
+                <button
+                  type="button"
+                  data-treemap-zoom-back=""
+                  aria-label={zoomLabels.backToAll}
+                  title={`${zoomLabels.backToAll} (Esc)`}
+                  onClick={() => zoomOutTo(0)}
+                  className="inline-flex min-h-6 pointer-coarse:min-h-11 items-center gap-1 rounded-sm px-1 font-semibold text-un-blue-text underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-un-blue/50 focus-visible:outline-none"
+                >
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 16 16"
+                    className="size-3.5"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.75"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M10 3 5 8l5 5" />
+                  </svg>
+                  {zoomLabels.all}
+                </button>
+              </li>
+              {zoom.steps.map((step, index) => {
+                const last = index === zoom.steps.length - 1;
+                const label = stepLabel(step);
+                return (
+                  <li key={step.key} className={cn("flex items-center gap-1", last ? "min-w-0" : "shrink-0")}>
+                    <span aria-hidden="true" className="text-shuttle-gray">
+                      ›
+                    </span>
+                    {last ? (
+                      <span
+                        aria-current="location"
+                        className="min-w-0 truncate font-semibold text-un-black"
+                      >
+                        {label}
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => zoomOutTo(index + 1)}
+                        className="inline-flex min-h-6 pointer-coarse:min-h-11 items-center rounded-sm px-1 text-un-blue-text underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-un-blue/50 focus-visible:outline-none"
+                      >
+                        {label}
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+          </nav>
+        )}
         {geometry.length === 0 && size.width > 0
           ? emptyContent
           : geometry.map((rowLayout) => {
-              const row = normalized.find(
-                (candidate) => candidate.key === rowLayout.key,
+              const members = rowLayout.memberKeys
+                ? normalized.filter((candidate) =>
+                    rowLayout.memberKeys?.includes(candidate.key),
+                  )
+                : null;
+              const ownRow = members
+                ? null
+                : normalized.find(
+                    (candidate) => candidate.key === rowLayout.key,
+                  );
+              if (!members && !ownRow) return null;
+              const rowLabel = members
+                ? otherRowsLabel(members.length)
+                : ownRow!.label;
+              const rowTotal = (members ?? [ownRow!]).reduce(
+                (sum, candidate) =>
+                  sum +
+                  (candidate.value ??
+                    candidate.subgroups.reduce(
+                      (subgroupSum, subgroup) =>
+                        subgroupSum +
+                        subgroup.leaves.reduce(
+                          (subtotal, leaf) => subtotal + leaf.value,
+                          0,
+                        ),
+                      0,
+                    )),
+                0,
               );
-              if (!row) return null;
+              const rowTotalLabel =
+                ownRow?.valueLabel ?? formatValue(rowTotal);
+              const rowColor = members
+                ? "var(--color-shuttle-gray)"
+                : ownRow!.color ?? ownRow!.labelColor ?? "var(--color-un-blue)";
+              // A group label zooms in, unless its group is all that is drawn.
+              const bandZooms =
+                canZoom &&
+                geometry.length > 1 &&
+                rowLayout.key !== zoomedRowKey;
+              const BandElement = bandZooms ? "button" : "div";
+              // Narrow bands (a small group beside a larger one) step down:
+              // name and total, then the name alone, then only the colour
+              // bar. The title and accessible name always keep both.
+              const bandWidth = rowLayout.band?.width ?? 0;
+              const estimatedText = (text: React.ReactNode) =>
+                (typeof text === "string" ? text.length : 6) * 7.5;
+              const bandMode =
+                bandWidth >=
+                estimatedText(rowLabel) +
+                  estimatedText(rowTotalLabel) +
+                  (bandZooms ? 44 : 24)
+                  ? "full"
+                  : bandWidth >= 64
+                    ? "name"
+                    : "bar";
               return (
                 <section
-                  key={row.key}
-                  aria-label={row.label}
+                  key={rowLayout.key}
+                  aria-label={rowLabel}
                   className="contents"
                 >
-                  {showRowLabels && (
-                    <div
+                  {showRowLabels && banded && rowLayout.band && (
+                    <BandElement
+                      data-treemap-row-band=""
+                      {...(bandZooms
+                        ? {
+                            type: "button" as const,
+                            "data-treemap-zoom-row": rowLayout.key,
+                            "data-treemap-zoom-members":
+                              rowLayout.memberKeys?.join("\u001f"),
+                            "aria-label": zoomLabels.zoomInto(
+                              members
+                                ? `${rowLabel}: ${members.map((member) => member.label).join(", ")}`
+                                : rowLabel,
+                              ownRow?.valueLabel ??
+                                formatAccessibleValue(rowTotal),
+                            ),
+                            onClick: (event: React.MouseEvent) =>
+                              zoomIn(rowLayout.key, event.detail === 0),
+                          }
+                        : {})}
+                      title={`${members ? `${rowLabel}: ${members.map((member) => member.label).join(", ")}` : rowLabel} ${rowTotalLabel}`}
                       className={cn(
-                        "pointer-events-none absolute start-0 top-0 z-20 bg-white/90 px-1.5 py-1 text-sm font-bold motion-safe:transition-[inset-inline-start,top] motion-safe:duration-500 motion-safe:ease-in-out",
-                        rowLabelSpace > 0
-                          ? "flex w-full items-center"
-                          : "max-w-[60%] truncate shadow-sm",
+                        "absolute z-20 flex items-center gap-1.5 overflow-hidden bg-un-white text-start text-sm motion-safe:transition-[inset-inline-start,top,width] motion-safe:duration-500 motion-safe:ease-in-out",
+                        bandZooms &&
+                          "group/treemap-band cursor-zoom-in focus-visible:z-30 focus-visible:ring-2 focus-visible:ring-un-blue/60 focus-visible:outline-none focus-visible:ring-inset",
                       )}
+                      style={{
+                        insetInlineStart: rowLayout.band.x,
+                        top: rowLayout.band.y,
+                        width: rowLayout.band.width,
+                        height: rowLayout.band.height,
+                        paddingInlineEnd: Math.min(6, rowLayout.band.width * 0.1),
+                      }}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="h-3.5 w-1 shrink-0 rounded-full"
+                        style={{ backgroundColor: rowColor }}
+                      />
+                      <span
+                        className={cn(
+                          "min-w-0 truncate font-semibold text-un-black",
+                          bandMode === "bar" && "sr-only",
+                          bandZooms &&
+                            "decoration-1 underline-offset-2 group-hover/treemap-band:underline",
+                        )}
+                      >
+                        {rowLabel}
+                        {members && (
+                          <span className="sr-only">
+                            {": "}
+                            {members.map((member) => member.label).join(", ")}
+                          </span>
+                        )}
+                      </span>
+                      <span
+                        className={cn(
+                          "shrink-0 text-shuttle-gray tabular-nums",
+                          bandMode !== "full" && "sr-only",
+                        )}
+                      >
+                        {rowTotalLabel}
+                      </span>
+                      {bandZooms && bandMode === "full" && (
+                        <svg
+                          aria-hidden="true"
+                          viewBox="0 0 16 16"
+                          className="size-3.5 shrink-0 text-shuttle-gray group-hover/treemap-band:text-un-blue group-focus-visible/treemap-band:text-un-blue"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.5"
+                          strokeLinecap="round"
+                        >
+                          <circle cx="7" cy="7" r="4.5" />
+                          <path d="m10.5 10.5 3.5 3.5M5 7h4M7 5v4" />
+                        </svg>
+                      )}
+                    </BandElement>
+                  )}
+                  {showRowLabels && !banded && ownRow && (
+                    <div
+                      className="pointer-events-none absolute start-0 top-0 z-20 max-w-[60%] truncate bg-white/90 px-1.5 py-1 text-sm font-bold shadow-sm motion-safe:transition-[inset-inline-start,top] motion-safe:duration-500 motion-safe:ease-in-out"
                       style={{
                         insetInlineStart: rowLayout.rect.x,
                         top: rowLayout.rect.y,
-                        minHeight: rowLabelSpace || undefined,
+                        maxWidth: Math.min(rowLayout.rect.width, size.width * 0.6),
+                        paddingInline: Math.min(6, rowLayout.rect.width * 0.1),
                         color:
-                          row.labelColor ?? row.color ?? "var(--color-un-blue)",
+                          ownRow.labelColor ??
+                          ownRow.color ??
+                          "var(--color-un-blue)",
                       }}
                     >
                       <span
                         aria-hidden="true"
                         className="me-1.5 inline-block size-2.5 shrink-0 rounded-full align-middle"
-                        style={{
-                          backgroundColor:
-                            row.color ??
-                            row.labelColor ??
-                            "var(--color-un-blue)",
-                        }}
+                        style={{ backgroundColor: rowColor }}
                       />
-                      {row.label}{" "}
+                      {rowLabel}{" "}
                       <span className="font-normal tabular-nums">
-                        {formatValue(
-                          row.value ??
-                            row.subgroups.reduce(
-                              (sum, subgroup) =>
-                                sum +
-                                subgroup.leaves.reduce(
-                                  (subtotal, leaf) => subtotal + leaf.value,
-                                  0,
-                                ),
-                              0,
-                            ),
-                        )}
+                        {rowTotalLabel}
                       </span>
                     </div>
                   )}
                   {rowLayout.subgroups.map((subgroupLayout) => {
-                    const subgroup = row.subgroups.find(
+                    const row = normalized.find(
+                      (candidate) =>
+                        candidate.key ===
+                        (subgroupLayout.rowKey ?? rowLayout.key),
+                    );
+                    const subgroup = row?.subgroups.find(
                       (candidate) => candidate.key === subgroupLayout.key,
                     );
-                    if (!subgroup) return null;
+                    if (!row || !subgroup) return null;
                     const subgroupLabelVisibility =
                       subgroup.labelVisibility ?? "tooltip-only";
                     const showSubgroupLabel =
@@ -638,7 +1317,7 @@ export function GroupedTreemap<
                         subgroupLayout.rect.width >= 130 &&
                         subgroupLayout.rect.height >= 72);
                     return (
-                      <div key={subgroup.key} className="contents">
+                      <div key={`${row.key}\u001f${subgroup.key}`} className="contents">
                         {showSubgroupLabel && !subgroup.implicit && (
                           <div
                             className="pointer-events-none absolute start-0 top-0 z-20 max-w-[60%] truncate bg-white/90 px-1.5 py-1 text-xs font-bold shadow-sm"
@@ -650,7 +1329,7 @@ export function GroupedTreemap<
                           >
                             {subgroup.label}{" "}
                             <span className="font-normal tabular-nums">
-                              {formatValue(
+                              {subgroup.valueLabel ?? formatValue(
                                 subgroup.leaves.reduce(
                                   (sum, leaf) => sum + leaf.value,
                                   0,
@@ -686,12 +1365,12 @@ export function GroupedTreemap<
                           const accessibleSegments = visibleSegments
                             .map(
                               (segment) =>
-                                `${segment.label}: ${formatAccessibleValue(segment.value)}`,
+                                `${segment.label}: ${segment.valueLabel ?? formatAccessibleValue(segment.value)}`,
                             )
                             .join(", ");
                           const description = [
                             breadcrumb.join(" › "),
-                            `${leaf.label}: ${formatAccessibleValue(leaf.value)}`,
+                            `${leaf.label}: ${leaf.valueLabel ?? formatAccessibleValue(leaf.value)}`,
                             accessibleSegments || null,
                             leaf.accessibleDescription?.trim() || null,
                           ]
@@ -701,6 +1380,9 @@ export function GroupedTreemap<
                             )
                             .join(" ");
                           const Element = leaf.onActivate ? "button" : "div";
+                          const selected =
+                            hasSelection && leaf.key === selectedId;
+                          const dimmed = hasSelection && !selected;
                           const descriptionId = `${componentId}-${encodeURIComponent(row.key)}-${encodeURIComponent(subgroup.key)}-${encodeURIComponent(leaf.key)}`;
                           const canShowLabel =
                             leafLayout.rect.width >
@@ -711,6 +1393,7 @@ export function GroupedTreemap<
                           // one bottom-aligned line for that tile's name and value.
                           // 72px accommodates the heading, two text lines and padding.
                           const compactLeadingLabel =
+                            !banded &&
                             rowLayout.rect.height < 72 &&
                             Math.abs(leafLayout.rect.x - rowLayout.rect.x) <
                               1 &&
@@ -726,6 +1409,55 @@ export function GroupedTreemap<
                             leafLayout.rect.width > (leafValueMinWidth ?? 0) &&
                             leafLayout.rect.height >=
                               (leafValueMinHeight ?? valueLabelHeight);
+                          const fullName = leaf.fullLabel ?? leaf.label;
+                          const hoverMode = leaf.onActivate
+                            ? leafHoverMode(fullName, leafLayout.rect, {
+                                labelShown: canShowLabel,
+                                valueShown: canShowValue,
+                                compact: compactLeadingLabel,
+                              })
+                            : null;
+                          const expanded =
+                            hoverMode === "tile" &&
+                            hoveredLeaf === leafLayout.key;
+                          const tileColor =
+                            leaf.color ?? row.color ?? "var(--color-un-blue)";
+                          const startLeafHover = (
+                            event:
+                              | React.MouseEvent<HTMLElement>
+                              | React.FocusEvent<HTMLElement>,
+                          ) => {
+                            const bounds =
+                              event.currentTarget.getBoundingClientRect();
+                            const anchor =
+                              "clientX" in event
+                                ? { x: event.clientX, y: event.clientY }
+                                : {
+                                    x: bounds.left + bounds.width / 2,
+                                    y: bounds.top,
+                                  };
+                            // A tap opens the details at once: no preview.
+                            if (
+                              event.type === "mouseenter" &&
+                              lastPointerType.current === "touch"
+                            )
+                              return;
+                            setActiveTooltip(null);
+                            setHoveredLeaf(leafLayout.key);
+                            setMagnifiedLeaf(
+                              hoverMode === "magnify"
+                                ? {
+                                    key: leafLayout.key,
+                                    anchor,
+                                    name: fullName,
+                                    value:
+                                      leaf.valueLabel ?? formatValue(leaf.value),
+                                    color: tileColor,
+                                    textColor: leaf.textColor,
+                                  }
+                                : null,
+                            );
+                          };
                           const tile = (
                             <Element
                               key={leafLayout.key}
@@ -733,30 +1465,69 @@ export function GroupedTreemap<
                               tabIndex={leaf.onActivate ? undefined : 0}
                               aria-label={leaf.label}
                               aria-describedby={descriptionId}
+                              aria-current={selected ? "true" : undefined}
+                              data-selected={selected ? "" : undefined}
+                              data-treemap-tile=""
                               onClick={
                                 leaf.onActivate
-                                  ? () => leaf.onActivate?.(leaf)
+                                  ? () => {
+                                      setActiveTooltip(null);
+                                      clearLeafHover();
+                                      leaf.onActivate?.(leaf);
+                                    }
                                   : undefined
                               }
+                              onPointerEnter={(event) => {
+                                lastPointerType.current = event.pointerType;
+                              }}
+                              onPointerDown={(event) => {
+                                lastPointerType.current = event.pointerType;
+                              }}
+                              onKeyDown={() => {
+                                lastPointerType.current = null;
+                              }}
                               onMouseEnter={(event) =>
-                                showTooltip(event, leafLayout.key, context)
+                                hoverMode
+                                  ? startLeafHover(event)
+                                  : showTooltip(event, leafLayout.key, context)
+                              }
+                              onMouseMove={
+                                hoverMode === "magnify"
+                                  ? (event) => {
+                                      const anchor = {
+                                        x: event.clientX,
+                                        y: event.clientY,
+                                      };
+                                      setMagnifiedLeaf((current) =>
+                                        current?.key === leafLayout.key
+                                          ? { ...current, anchor }
+                                          : current,
+                                      );
+                                    }
+                                  : undefined
                               }
                               onMouseLeave={() =>
-                                setActiveTooltip((current) =>
-                                  current?.key === leafLayout.key
-                                    ? null
-                                    : current,
-                                )
+                                hoverMode
+                                  ? clearLeafHover(leafLayout.key)
+                                  : setActiveTooltip((current) =>
+                                      current?.key === leafLayout.key
+                                        ? null
+                                        : current,
+                                    )
                               }
                               onFocus={(event) =>
-                                showTooltip(event, leafLayout.key, context)
+                                hoverMode
+                                  ? startLeafHover(event)
+                                  : showTooltip(event, leafLayout.key, context)
                               }
                               onBlur={() =>
-                                setActiveTooltip((current) =>
-                                  current?.key === leafLayout.key
-                                    ? null
-                                    : current,
-                                )
+                                hoverMode
+                                  ? clearLeafHover(leafLayout.key)
+                                  : setActiveTooltip((current) =>
+                                      current?.key === leafLayout.key
+                                        ? null
+                                        : current,
+                                    )
                               }
                               onPointerUp={
                                 !leaf.onActivate
@@ -778,10 +1549,15 @@ export function GroupedTreemap<
                                   "focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-inset",
                                 leaf.onActivate &&
                                   treemapTileInteractionClassName,
+                                selected && "z-10",
                               )}
                               style={{
                                 ...rectStyle(leafLayout.rect),
-                                color: leaf.textColor,
+                                // Dim the fill only. Dark text on the lighter fill
+                                // keeps the label readable (>= 4.5:1).
+                                color: dimmed
+                                  ? "var(--color-un-black)"
+                                  : leaf.textColor,
                               }}
                             >
                               <span
@@ -792,10 +1568,8 @@ export function GroupedTreemap<
                                     treemapTileFillInteractionClassName,
                                 )}
                                 style={{
-                                  backgroundColor:
-                                    leaf.color ??
-                                    row.color ??
-                                    "var(--color-un-blue)",
+                                  backgroundColor: tileColor,
+                                  opacity: dimmed ? 0.55 : undefined,
                                 }}
                               >
                                 {segmentDenominator > 0 &&
@@ -815,15 +1589,17 @@ export function GroupedTreemap<
                                 className={cn(
                                   "pointer-events-none absolute inset-0 z-[1] shadow-[inset_0_0_0_0.5px_rgba(255,255,255,0.8)]",
                                   leaf.onActivate &&
+                                    leaf.borderFraction === undefined &&
                                     treemapTileBaseBorderClassName,
                                 )}
-                                style={
-                                  leaf.borderColor
-                                    ? {
-                                        boxShadow: `inset 0 0 0 1px ${leaf.borderColor}`,
-                                      }
-                                    : undefined
-                                }
+                                style={{
+                                  height: leaf.borderFraction === undefined
+                                    ? undefined
+                                    : `${Math.max(0, Math.min(1, leaf.borderFraction)) * 100}%`,
+                                  boxShadow: leaf.borderColor
+                                    ? `inset 0 0 0 ${leaf.borderWidth ?? 1}px ${leaf.borderColor}`
+                                    : undefined,
+                                }}
                               />
                               {canShowLabel && (
                                 <span
@@ -838,8 +1614,15 @@ export function GroupedTreemap<
                                         : "block",
                                     )}
                                   >
-                                    <span className="block min-w-0 truncate font-semibold">
-                                      {leaf.label}
+                                    <span
+                                      className={cn(
+                                        "block min-w-0 font-semibold",
+                                        expanded
+                                          ? "break-words"
+                                          : "truncate",
+                                      )}
+                                    >
+                                      {expanded ? fullName : leaf.label}
                                     </span>
                                     {canShowValue ? (
                                       <span
@@ -850,7 +1633,7 @@ export function GroupedTreemap<
                                             : "truncate",
                                         )}
                                       >
-                                        {formatValue(leaf.value)}
+                                        {leaf.valueLabel ?? formatValue(leaf.value)}
                                       </span>
                                     ) : null}
                                   </span>
@@ -861,15 +1644,28 @@ export function GroupedTreemap<
                                   contrastingFocus={leaf.paleFill}
                                 />
                               )}
+                              {hoverMode === "tile" && (
+                                <TileArrow
+                                  color={tileColor}
+                                  className="absolute end-1.5 top-1.5 z-[3] opacity-0 group-hover/treemap-tile:opacity-100 group-focus-visible/treemap-tile:opacity-100 motion-safe:transition-opacity motion-safe:duration-150"
+                                />
+                              )}
+                              {selected && (
+                                <span
+                                  aria-hidden="true"
+                                  className="pointer-events-none absolute inset-0 z-30 shadow-[inset_0_0_0_3px_var(--color-un-black),inset_0_0_0_4px_var(--color-un-white)]"
+                                />
+                              )}
                               <span id={descriptionId} className="sr-only">
                                 {description}
                               </span>
                             </Element>
                           );
-                          return interactiveTooltip ? (
+                          return interactiveTooltip && !leaf.onActivate ? (
                             <SharedTooltip
                               key={leafLayout.key}
                               interactive
+                              touch={leaf.onActivate ? "activates" : "toggles"}
                               width={380}
                               content={
                                 renderTooltip ? (
@@ -901,7 +1697,9 @@ export function GroupedTreemap<
                 </section>
               );
             })}
+        {magnifiedLeaf && <MagnifiedTile leaf={magnifiedLeaf} />}
       </div>
+      )}
       {sources?.length ? (
         <footer
           className={cn(
@@ -941,6 +1739,11 @@ export function GroupedTreemap<
       ) : null}
       {activeTooltip && (
         <Tooltip target={activeTooltip.target}>{activeTooltip.content}</Tooltip>
+      )}
+      {canZoom && (
+        <p className="sr-only" aria-live="polite">
+          {zoomAnnouncement}
+        </p>
       )}
     </ChartFrame>
   );

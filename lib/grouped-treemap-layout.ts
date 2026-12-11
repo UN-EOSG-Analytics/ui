@@ -39,7 +39,22 @@ export interface GroupedTreemapLayoutOptions {
   consolidateSmallRows?: boolean;
   /** Pixel override. The canonical default is 5% of plot height. */
   smallRowThreshold?: number;
+  /**
+   * Pixel height of a label band above each row. Rows are laid out on net
+   * area, so the tiles keep areas in proportion to their values. Rows that sit
+   * side by side (ordered bands) share one band strip.
+   */
+  rowBandHeight?: number;
+  /**
+   * Banded value order only: when the tiles of a row would be shorter than
+   * this, that row and all smaller rows merge into one "other" row. Defaults
+   * to 28 pixels. A single small row is never merged.
+   */
+  minRowContentHeight?: number;
 }
+
+/** Key of the row that holds merged small rows in a banded layout. */
+export const OTHER_ROWS_KEY = "__other-rows";
 
 export interface GroupedTreemapLeafLayout extends TreemapLayoutLeaf {
   rect: TreemapRect;
@@ -47,6 +62,8 @@ export interface GroupedTreemapLeafLayout extends TreemapLayoutLeaf {
 
 export interface GroupedTreemapSubgroupLayout {
   key: string;
+  /** Banded layouts: key of the input row that owns this subgroup. */
+  rowKey?: string;
   value: number;
   rect: TreemapRect;
   leaves: GroupedTreemapLeafLayout[];
@@ -56,6 +73,10 @@ export interface GroupedTreemapRowLayout {
   key: string;
   value: number;
   rect: TreemapRect;
+  /** Banded layouts: the label band at the top of `rect`. */
+  band?: TreemapRect;
+  /** Banded layouts: input row keys merged into the other row. */
+  memberKeys?: string[];
   subgroups: GroupedTreemapSubgroupLayout[];
 }
 
@@ -70,6 +91,8 @@ const DEFAULT_OPTIONS: Required<GroupedTreemapLayoutOptions> = {
   rowLabelHeight: 0,
   consolidateSmallRows: true,
   smallRowThreshold: 0,
+  rowBandHeight: 0,
+  minRowContentHeight: 28,
 };
 
 function finiteNonNegative(value: number): number {
@@ -331,6 +354,14 @@ export function layoutGroupedTreemap(
       options.smallRowThreshold,
       DEFAULT_OPTIONS.smallRowThreshold,
     ),
+    rowBandHeight: finiteNonNegativeOption(
+      options.rowBandHeight,
+      DEFAULT_OPTIONS.rowBandHeight,
+    ),
+    minRowContentHeight: finiteNonNegativeOption(
+      options.minRowContentHeight,
+      DEFAULT_OPTIONS.minRowContentHeight,
+    ),
   };
   const normalizedRows = rows.map((row) => {
     const subgroups = row.subgroups
@@ -361,6 +392,12 @@ export function layoutGroupedTreemap(
   const safeBounds = cleanRect(bounds);
   const total = orderedRows.reduce((sum, row) => sum + row.value, 0);
   if (total <= 0 || safeBounds.width <= 0 || safeBounds.height <= 0) return [];
+  if (settings.rowBandHeight > 0) {
+    return layoutBandedRows(orderedRows, safeBounds, settings, {
+      rowGap:
+        options.rowGap == null ? safeBounds.height * 0.004 : settings.rowGap,
+    });
+  }
 
   // Secretariat Overview lays out in a square 0–100 coordinate system and
   // then applies the resulting percentages to the responsive plot.
@@ -586,4 +623,329 @@ export function layoutGroupedTreemap(
       })),
     };
   });
+}
+
+interface BandedRow {
+  key: string;
+  value: number;
+  memberKeys?: string[];
+  subgroups: Array<{
+    key: string;
+    rowKey: string;
+    value: number;
+    leaves: TreemapLayoutLeaf[];
+  }>;
+}
+
+/**
+ * Choose how many rows (largest first, `values` in descending order) keep
+ * their own band. The trailing rows whose tiles would be shorter than
+ * `minContent` merge into one other row. A single short row is never merged,
+ * and a row tall enough on its own is never merged.
+ */
+export function chooseSeparateRowCount(
+  values: readonly number[],
+  height: number,
+  bandHeight: number,
+  rowGap: number,
+  minContent: number,
+): number {
+  const count = values.length;
+  const total = values.reduce((sum, value) => sum + value, 0);
+  if (count === 0 || total <= 0) return count;
+  for (let kept = count; kept > 1; kept -= 1) {
+    if (count - kept === 1) continue;
+    const strips = kept === count ? count : kept + 1;
+    const net = height - strips * bandHeight - (strips - 1) * rowGap;
+    // With no merge, the last row may stay short: it is a single row.
+    const shortest = kept === count ? count - 2 : kept - 1;
+    if (shortest < 0 || (values[shortest] / total) * net >= minContent)
+      return kept;
+  }
+  return Math.min(1, count);
+}
+
+/** Group consecutive input rows into horizontal strips. */
+function orderedStrips(
+  rows: readonly BandedRow[],
+  height: number,
+  width: number,
+  settings: Required<GroupedTreemapLayoutOptions>,
+  rowGap: number,
+): BandedRow[][] {
+  const count = rows.length;
+  const total = rows.reduce((sum, row) => sum + row.value, 0);
+  // Pessimistic net height: one band per row.
+  const net = Math.max(1, height - count * (settings.rowBandHeight + rowGap));
+  const strips: BandedRow[][] = [];
+  if (settings.minBandHeight > 0) {
+    const minimumValue = ((settings.minBandHeight + rowGap) / net) * total;
+    const bands: Array<{ start: number; end: number }> = [];
+    for (let start = 0; start < count; ) {
+      let end = start;
+      let value = 0;
+      do {
+        value += rows[end].value;
+        end += 1;
+      } while (end < count && value < minimumValue);
+      if (value < minimumValue && bands.length > 0) {
+        bands[bands.length - 1].end = end;
+      } else {
+        bands.push({ start, end });
+      }
+      start = end;
+    }
+    for (const band of bands) strips.push(rows.slice(band.start, band.end));
+    return strips;
+  }
+  const breaks = Array<number>(count).fill(count);
+  const costs = Array<number>(count + 1).fill(Infinity);
+  costs[count] = 0;
+  for (let start = count - 1; start >= 0; start--) {
+    let bandValue = 0;
+    for (let end = start; end < count; end++) {
+      bandValue += rows[end].value;
+      const bandHeight = (bandValue / total) * net;
+      let cost = costs[end + 1];
+      for (let index = start; index <= end; index++) {
+        const rowWidth = (rows[index].value / bandValue) * width;
+        cost += Math.log(rowWidth / bandHeight) ** 2;
+      }
+      if (cost < costs[start]) {
+        costs[start] = cost;
+        breaks[start] = end + 1;
+      }
+    }
+  }
+  for (let start = 0; start < count; start = breaks[start]) {
+    strips.push(rows.slice(start, breaks[start]));
+  }
+  return strips;
+}
+
+/**
+ * Banded layout in pixels: each strip gets a label band of fixed height, and
+ * the remaining (net) height is shared by value. So every tile's area is in
+ * proportion to its value, apart from gaps.
+ */
+function layoutBandedRows(
+  orderedRows: ReadonlyArray<{
+    key: string;
+    value: number;
+    subgroups: ReadonlyArray<{
+      key: string;
+      value: number;
+      leaves: TreemapLayoutLeaf[];
+    }>;
+  }>,
+  bounds: TreemapRect,
+  settings: Required<GroupedTreemapLayoutOptions>,
+  { rowGap }: { rowGap: number },
+): GroupedTreemapRowLayout[] {
+  const bandHeight = settings.rowBandHeight;
+  const total = orderedRows.reduce((sum, row) => sum + row.value, 0);
+  let rows: BandedRow[] = orderedRows.map((row) => ({
+    key: row.key,
+    value: row.value,
+    subgroups: row.subgroups.map((subgroup) => ({
+      ...subgroup,
+      rowKey: row.key,
+    })),
+  }));
+
+  let strips: BandedRow[][];
+  if (settings.rowOrder === "value-desc") {
+    const kept = chooseSeparateRowCount(
+      rows.map((row) => row.value),
+      bounds.height,
+      bandHeight,
+      rowGap,
+      settings.minRowContentHeight,
+    );
+    if (kept < rows.length) {
+      const merged = rows.slice(kept);
+      rows = [
+        ...rows.slice(0, kept),
+        {
+          key: OTHER_ROWS_KEY,
+          value: merged.reduce((sum, row) => sum + row.value, 0),
+          memberKeys: merged.map((row) => row.key),
+          subgroups: merged.flatMap((row) => row.subgroups),
+        },
+      ];
+    }
+    strips = rows.map((row) => [row]);
+  } else if (settings.orderedBands) {
+    strips = orderedStrips(
+      rows,
+      bounds.height,
+      bounds.width,
+      settings,
+      rowGap,
+    );
+  } else {
+    strips = rows.map((row) => [row]);
+  }
+
+  const gap = Math.min(
+    rowGap,
+    strips.length > 1 ? bounds.height / (strips.length * 4) : 0,
+  );
+  const net = Math.max(
+    0,
+    bounds.height - strips.length * bandHeight - (strips.length - 1) * gap,
+  );
+  const result: GroupedTreemapRowLayout[] = [];
+  let y = bounds.y;
+  strips.forEach((strip, stripIndex) => {
+    const stripValue = strip.reduce((sum, row) => sum + row.value, 0);
+    const contentHeight =
+      stripIndex === strips.length - 1
+        ? Math.max(0, bounds.y + bounds.height - y - bandHeight)
+        : (stripValue / total) * net;
+    const gapX =
+      strip.length > 1 ? Math.min(gap, bounds.width / (strip.length * 4)) : 0;
+    const available = bounds.width - (strip.length - 1) * gapX;
+    let x = bounds.x;
+    strip.forEach((row, index) => {
+      const width =
+        index === strip.length - 1
+          ? Math.max(0, bounds.x + bounds.width - x)
+          : (row.value / stripValue) * available;
+      const band = cleanRect({ x, y, width, height: bandHeight });
+      const content = cleanRect({
+        x,
+        y: y + bandHeight,
+        width,
+        height: contentHeight,
+      });
+      const subgroupRects = layoutBalancedTreemap(
+        row.subgroups,
+        content,
+        settings.subgroupGap,
+        settings.subgroupOrder,
+      );
+      result.push({
+        key: row.key,
+        value: row.value,
+        rect: cleanRect({ x, y, width, height: bandHeight + contentHeight }),
+        band,
+        ...(row.memberKeys ? { memberKeys: row.memberKeys } : {}),
+        subgroups: subgroupRects.map((subgroup) => ({
+          key: subgroup.key,
+          rowKey: subgroup.rowKey,
+          value: subgroup.value,
+          rect: subgroup.rect,
+          leaves: layoutBalancedTreemap(
+            subgroup.leaves,
+            subgroup.rect,
+            settings.leafGap,
+          ),
+        })),
+      });
+      x += width + gapX;
+    });
+    y += bandHeight + contentHeight + gap;
+  });
+  return result;
+}
+
+/**
+ * Share of the drawn tile area that is not where the values put it:
+ * half the sum, over all leaves, of |area share − value share|. 0 is exact;
+ * 0.02 means 2 % of the tile area is misallocated.
+ */
+export function treemapAreaError(
+  rows: readonly GroupedTreemapRowLayout[],
+): number {
+  const leaves = rows.flatMap((row) =>
+    row.subgroups.flatMap((subgroup) => subgroup.leaves),
+  );
+  const area = leaves.reduce(
+    (sum, leaf) => sum + leaf.rect.width * leaf.rect.height,
+    0,
+  );
+  const value = leaves.reduce((sum, leaf) => sum + leaf.value, 0);
+  if (area <= 0 || value <= 0) return 0;
+  return (
+    leaves.reduce(
+      (sum, leaf) =>
+        sum +
+        Math.abs((leaf.rect.width * leaf.rect.height) / area - leaf.value / value),
+      0,
+    ) / 2
+  );
+}
+
+export interface TreemapZoomStep {
+  /** A row key, or `OTHER_ROWS_KEY` for the merged small rows. */
+  key: string;
+  /** Input row keys inside this step. */
+  rowKeys: string[];
+}
+
+export interface ResolvedTreemapZoom {
+  /** The part of the requested path that is valid for these rows and bounds. */
+  path: string[];
+  steps: TreemapZoomStep[];
+  /** Input row keys drawn at the zoomed level (all rows when not zoomed). */
+  rowKeys: string[];
+  /** Layout of the zoomed level in `zoomedBounds` (or `bounds` at the top). */
+  layout: GroupedTreemapRowLayout[];
+}
+
+/**
+ * Zoom into one group of a grouped treemap. `path` lists the steps from the
+ * top: a row key shows only that row (the last step); `OTHER_ROWS_KEY` shows
+ * the rows that the level above merged into its "other" row, which can again
+ * merge their own small rows. Steps that do not exist at this size (after a
+ * resize, a search or a new year) end the path: the result is the deepest
+ * valid level. The top level is laid out in `bounds`, every zoomed level in
+ * `zoomedBounds` (the plot less the breadcrumb strip). Tile areas inside the
+ * zoomed level follow the values, as on the top level.
+ */
+export function resolveTreemapZoom(
+  rows: readonly TreemapLayoutRow[],
+  bounds: TreemapRect,
+  zoomedBounds: TreemapRect,
+  options: GroupedTreemapLayoutOptions,
+  path: readonly string[],
+): ResolvedTreemapZoom {
+  const positive = (row: TreemapLayoutRow) =>
+    row.subgroups.some((subgroup) =>
+      subgroup.leaves.some((leaf) => finiteNonNegative(leaf.value) > 0),
+    );
+  let current = rows.filter(positive);
+  const steps: TreemapZoomStep[] = [];
+  for (const key of path) {
+    if (key === OTHER_ROWS_KEY) {
+      const level = layoutGroupedTreemap(
+        current,
+        steps.length === 0 ? bounds : zoomedBounds,
+        options,
+      );
+      const members = level.find((row) => row.key === OTHER_ROWS_KEY)
+        ?.memberKeys;
+      if (!members?.length) break;
+      const inside = new Set(members);
+      current = current.filter((row) => inside.has(row.key));
+      steps.push({ key, rowKeys: current.map((row) => row.key) });
+      continue;
+    }
+    const row = current.find((candidate) => candidate.key === key);
+    if (!row || current.length === 1) break;
+    current = [row];
+    steps.push({ key, rowKeys: [key] });
+    break;
+  }
+  return {
+    path: steps.map((step) => step.key),
+    steps,
+    rowKeys: current.map((row) => row.key),
+    layout: layoutGroupedTreemap(
+      current,
+      steps.length === 0 ? bounds : zoomedBounds,
+      options,
+    ),
+  };
 }

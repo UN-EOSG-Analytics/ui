@@ -5,6 +5,7 @@ import { typography } from "../lib/typography";
 export interface ChartHeaderProps {
   yearControl?: React.ReactNode;
   controls?: React.ReactNode;
+  controlsClassName?: string;
   search?: React.ReactNode;
   summaries?: readonly {
     key: string;
@@ -16,12 +17,21 @@ export interface ChartHeaderProps {
 export function ChartHeader({
   yearControl,
   controls,
+  controlsClassName,
   search,
   summaries = [],
 }: ChartHeaderProps) {
   return (
     <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
+      <div
+        className={cn(
+          // Controls keep their natural width; when they and the totals do
+          // not fit on one row, the totals move below instead of squeezing
+          // (and wrapping) the controls.
+          "flex w-full max-w-full min-w-0 flex-wrap items-center gap-3 sm:w-auto sm:flex-[1_0_auto]",
+          controlsClassName,
+        )}
+      >
         {controls}
         {yearControl}
         {search}

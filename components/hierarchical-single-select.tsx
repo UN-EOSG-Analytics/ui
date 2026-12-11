@@ -30,6 +30,8 @@ export interface HierarchicalSingleSelectProps {
   getLabel?: (id: string) => string;
   /** Show the search field. Defaults to true. */
   searchable?: boolean;
+  /** Accessible name of a group's expand/collapse button. */
+  toggleLabel?: (expanded: boolean, groupLabel: string) => string;
   /** Additional class names */
   className?: string;
 }
@@ -47,6 +49,7 @@ export function HierarchicalSingleSelect({
   onChange,
   getLabel,
   searchable = true,
+  toggleLabel = (expanded, groupLabel) => `${expanded ? "Collapse" : "Expand"} ${groupLabel}`,
   className,
 }: HierarchicalSingleSelectProps) {
   const [open, setOpen] = React.useState(false);
@@ -189,28 +192,17 @@ export function HierarchicalSingleSelect({
                     {/* Group header (selectable for aggregate) */}
                     <div
                       className={cn(
-                        "flex w-full items-center gap-2 px-3 py-2 transition-colors cursor-pointer",
+                        "flex w-full items-center gap-2 px-3 transition-colors",
                         isGroupSelected ? "bg-secondary" : "hover:bg-muted",
                       )}
-                      role={hasChildren ? undefined : "button"}
-                      tabIndex={hasChildren ? undefined : 0}
-                      aria-pressed={hasChildren ? undefined : isGroupSelected}
-                      onKeyDown={(event) => {
-                        if (
-                          !hasChildren &&
-                          (event.key === "Enter" || event.key === " ")
-                        ) {
-                          event.preventDefault();
-                          selectItem(group.id);
-                        }
-                      }}
-                      onClick={() => selectItem(group.id)}
                     >
                       {/* Flat choices have no empty focusable expand button. */}
                       {hasChildren && (
                         <button
                           type="button"
                           className="flex-shrink-0 w-4"
+                          aria-label={toggleLabel(isExpanded, group.label)}
+                          aria-expanded={isExpanded}
                           onClick={(e) => {
                             e.stopPropagation();
                             if (hasChildren) toggleExpanded(group.id, e);
@@ -227,32 +219,39 @@ export function HierarchicalSingleSelect({
                         </button>
                       )}
 
-                      {/* Color indicator */}
-                      {group.color && (
-                        <span
-                          className="h-3 w-3 flex-shrink-0 rounded-full"
-                          style={{ backgroundColor: group.color }}
-                        />
-                      )}
-
-                      {/* Label */}
-                      <span
-                        className={cn(
-                          "flex-1 min-w-0 text-sm truncate",
-                          isGroupSelected
-                            ? "font-medium text-foreground"
-                            : "text-foreground",
-                        )}
+                      <button
+                        type="button"
+                        className="flex min-w-0 flex-1 items-center gap-2 py-2 text-start"
+                        aria-pressed={isGroupSelected}
+                        onClick={() => selectItem(group.id)}
                       >
-                        {group.label}
-                      </span>
+                        {/* Color indicator */}
+                        {group.color && (
+                          <span
+                            className="h-3 w-3 flex-shrink-0 rounded-full"
+                            style={{ backgroundColor: group.color }}
+                          />
+                        )}
 
-                      {/* Count */}
-                      {hasChildren && (
-                        <span className="flex-shrink-0 text-xs text-gray-400">
-                          ({group.children.length})
+                        {/* Label */}
+                        <span
+                          className={cn(
+                            "flex-1 min-w-0 text-sm truncate",
+                            isGroupSelected
+                              ? "font-medium text-foreground"
+                              : "text-foreground",
+                          )}
+                        >
+                          {group.label}
                         </span>
-                      )}
+
+                        {/* Count */}
+                        {hasChildren && (
+                          <span className="flex-shrink-0 text-xs text-gray-400">
+                            ({group.children.length})
+                          </span>
+                        )}
+                      </button>
                     </div>
 
                     {/* Children (expandable) */}

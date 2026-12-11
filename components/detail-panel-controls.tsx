@@ -28,9 +28,17 @@ interface DetailPanelControlsProps {
   className?: string;
 }
 
-function DetailPanelControl({ action }: { action: DetailPanelAction }) {
-  const className =
-    "flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-secondary text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-un-blue/50 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50";
+function DetailPanelControl({
+  action,
+  className: extraClassName,
+}: {
+  action: DetailPanelAction;
+  className?: string;
+}) {
+  const className = cn(
+    "flex size-11 shrink-0 sm:size-8 cursor-pointer items-center justify-center rounded-full bg-secondary text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-un-blue/50 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50",
+    extraClassName,
+  );
   if (action.href !== undefined && !action.disabled) {
     return (
       <a
@@ -85,7 +93,10 @@ export function DetailPanelControls({
   return (
     <div className={cn("flex shrink-0 items-center gap-2 pe-1", className)}>
       {share && <DetailPanelControl action={share} />}
-      {expandAction && <DetailPanelControl action={expandAction} />}
+      {/* Below 640px the panel already fills the screen. */}
+      {expandAction && (
+        <DetailPanelControl action={expandAction} className="max-sm:hidden" />
+      )}
       <DetailPanelControl action={close} />
     </div>
   );
