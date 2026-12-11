@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Info } from "lucide-react";
+import { Check, Info } from "lucide-react";
 import { Tooltip } from "./tooltip";
 import { cn } from "../lib/utils";
 import { pillStyles } from "../lib/pill-styles";
@@ -51,7 +51,27 @@ export function LegendLabel({
   );
   const content = (
     <>
-      {showMarker &&
+      {showMarker && onToggle && !marker ? (
+        // A filter chip shows its state as a check box in the series colour:
+        // filled with a check while the series is shown, an empty outline
+        // while it is hidden. A plain dot read as "not selected yet".
+        <span
+          aria-hidden="true"
+          className={cn(
+            "flex size-3.5 shrink-0 items-center justify-center rounded-sm border-2",
+          )}
+          style={{
+            borderColor: color,
+            backgroundColor: selected ? color : "transparent",
+            backgroundImage: selected ? swatchBackground : undefined,
+          }}
+        >
+          {selected && (
+            <Check className="size-2.5 text-un-white" strokeWidth={3.5} />
+          )}
+        </span>
+      ) : (
+        showMarker &&
         (marker ?? (
           <span
             aria-hidden="true"
@@ -60,9 +80,13 @@ export function LegendLabel({
               variant === "pill" ? "size-2.5" : "size-2",
               onToggle && !selected && "opacity-35",
             )}
-            style={{ backgroundColor: color, backgroundImage: swatchBackground }}
+            style={{
+              backgroundColor: color,
+              backgroundImage: swatchBackground,
+            }}
           />
-        ))}
+        ))
+      )}
       <span>
         {label}
         {variant === "inline" && explanation && (
