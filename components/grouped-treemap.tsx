@@ -25,6 +25,7 @@ import {
 import { SegmentedControl } from "./segmented-control";
 import { ChartHeader } from "./chart-header";
 import { SearchInput } from "./search-input";
+import { foldForFilter } from "../lib/ranked-list";
 import {
   TreemapTileInteractionCue,
   treemapTileBaseBorderClassName,
@@ -602,10 +603,28 @@ function normalizeRows<TRow, TSubgroup, TLeaf, TSegment>(
   search?: GroupedTreemapSearch,
 ) {
   const query = search?.value.trim().toLocaleLowerCase() ?? "";
-  const matches =
-    search?.predicate ??
-    ((leaf: string, subgroup: string, row: string, needle: string) =>
-      `${leaf} ${subgroup} ${row}`.toLocaleLowerCase().includes(needle));
+  const folded = foldForFilter(query);
+  // Default: the visible label, the full name, the list label, the keywords
+  // and the group labels, without case and accents.
+  const leafMatches = (
+    leaf: GroupedTreemapLeaf<TLeaf, TSegment>,
+    subgroup: string,
+    row: string,
+  ) =>
+    search?.predicate
+      ? search.predicate(leaf.label, subgroup, row, query)
+      : foldForFilter(
+          [
+            leaf.label,
+            leaf.fullLabel,
+            leaf.listLabel,
+            ...(leaf.keywords ?? []),
+            subgroup,
+            row,
+          ]
+            .filter(Boolean)
+            .join(" "),
+        ).includes(folded);
 
   return rows
     .map((row) => {
@@ -628,8 +647,7 @@ function normalizeRows<TRow, TSubgroup, TLeaf, TSegment>(
         .map((subgroup) => ({
           ...subgroup,
           leaves: subgroup.leaves.filter(
-            (leaf) =>
-              !query || matches(leaf.label, subgroup.label, row.label, query),
+            (leaf) => !query || leafMatches(leaf, subgroup.label, row.label),
           ),
         }))
         .filter((subgroup) =>
