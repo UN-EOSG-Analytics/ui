@@ -8,7 +8,7 @@ import {
   type HTMLAttributes,
   type ReactNode,
 } from "react";
-import { ChevronDownIcon } from "lucide-react";
+import { ArrowRight, ChevronDownIcon } from "lucide-react";
 import { FinancialPanelBar } from "./financial-panel-parts";
 import { SearchInput } from "./search-input";
 import { cn } from "../lib/utils";
@@ -482,7 +482,7 @@ export function RankedDetailList({
                                     "flex min-h-11 w-full flex-wrap items-start gap-x-2 gap-y-1.5 px-3 py-2 text-start text-sm focus-visible:outline-2 focus-visible:outline-un-blue sm:items-center sm:gap-3",
                                     columnLayout,
                                     item.onOpen &&
-                                      "cursor-pointer hover:bg-muted",
+                                      "group/ranked-row cursor-pointer hover:bg-muted",
                                   )}
                                 >
                                   {/* Narrow nested lists: the amount wraps below
@@ -526,10 +526,13 @@ export function RankedDetailList({
                                       segments={
                                         item.segments && item.amount > 0
                                           ? item.segments
-                                              .filter(({ amount }) => amount > 0)
+                                              .filter(
+                                                ({ amount }) => amount > 0,
+                                              )
                                               .map(({ id, amount, color }) => ({
                                                 id,
-                                                percent: (amount / item.amount) * 100,
+                                                percent:
+                                                  (amount / item.amount) * 100,
                                                 color,
                                               }))
                                           : undefined
@@ -549,6 +552,20 @@ export function RankedDetailList({
                                       </span>
                                     )}
                                   </span>
+                                  {item.onOpen && (
+                                    // The "opens details" cue, as the arrow on
+                                    // treemap tiles; always shown, for touch.
+                                    <span
+                                      aria-hidden="true"
+                                      data-ranked-list-open=""
+                                      className="flex size-6 shrink-0 items-center justify-center self-center rounded-full bg-secondary text-muted-foreground transition-colors group-hover/ranked-row:bg-un-blue group-hover/ranked-row:text-un-white"
+                                    >
+                                      <ArrowRight
+                                        className="size-3.5"
+                                        strokeWidth={2.5}
+                                      />
+                                    </span>
+                                  )}
                                 </Element>
                               </li>
                             );
