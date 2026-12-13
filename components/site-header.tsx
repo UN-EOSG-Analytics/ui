@@ -161,6 +161,8 @@ export function SiteHeader({
 }: SiteHeaderProps) {
   const outboard = emblemPlacement === "outboard";
   const hasMobileMenu = showMobileMenu && navItems.length > 0;
+  // Only one section panel is open at a time: opening one closes the other.
+  const [openGroup, setOpenGroup] = React.useState<string | null>(null);
 
   return (
     <header
@@ -246,6 +248,12 @@ export function SiteHeader({
                       item={item}
                       active={active}
                       currentHref={currentHref}
+                      open={openGroup === itemHref}
+                      onOpenChange={(next) =>
+                        setOpenGroup((value) =>
+                          next ? itemHref : value === itemHref ? null : value,
+                        )
+                      }
                     />
                   );
                 return (
@@ -257,7 +265,7 @@ export function SiteHeader({
                       "-my-3 inline-flex items-center gap-2 border-b-2 px-3 py-3 text-sm whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-un-blue focus-visible:ring-offset-2",
                       active
                         ? "border-un-blue font-semibold text-un-blue-text"
-                        : "border-transparent text-foreground/80 hover:border-border hover:text-foreground",
+                        : "border-transparent text-foreground/80 hover:text-foreground",
                     )}
                   >
                     {Icon && <Icon className="size-4" />}
@@ -396,12 +404,15 @@ function NavGroup({
   item,
   active,
   currentHref,
+  open,
+  onOpenChange: setOpen,
 }: {
   item: NavItem;
   active: boolean;
   currentHref?: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }) {
-  const [open, setOpen] = React.useState(false);
   // The panel starts at the button; at the end where it would not fit.
   const [alignEnd, setAlignEnd] = React.useState(false);
   React.useLayoutEffect(() => {
@@ -426,7 +437,7 @@ function NavGroup({
     window.clearTimeout(timer.current);
     byHover.current = false;
     setOpen(false);
-  }, []);
+  }, [setOpen]);
   React.useEffect(() => () => window.clearTimeout(timer.current), []);
   React.useEffect(() => {
     if (!open) return;
@@ -473,8 +484,8 @@ function NavGroup({
           "inline-flex cursor-pointer items-center gap-1.5 border-b-2 px-3 py-3 text-sm whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-un-blue focus-visible:ring-offset-2",
           active
             ? "border-un-blue font-semibold text-un-blue-text"
-            : "border-transparent text-foreground/80 hover:border-border hover:text-foreground",
-          open && !active && "border-border text-foreground",
+            : "border-transparent text-foreground/80 hover:text-foreground",
+          open && !active && "text-foreground",
         )}
         onClick={() => {
           window.clearTimeout(timer.current);
@@ -484,7 +495,7 @@ function NavGroup({
             return;
           }
           byHover.current = false;
-          setOpen((value) => !value);
+          setOpen(!open);
         }}
       >
         {Icon && <Icon className="size-4" />}
@@ -518,14 +529,13 @@ function NavGroup({
                   aria-current={current ? "page" : undefined}
                   onClick={close}
                   className={cn(
-                    "block rounded-md border-s-2 border-transparent px-2 py-1.5 transition-colors hover:bg-un-blue-surface focus-visible:ring-2 focus-visible:ring-un-blue focus-visible:outline-none",
-                    current && "border-un-blue bg-un-blue-surface",
+                    "block rounded-md px-2 py-1.5 transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-un-blue focus-visible:outline-none",
                   )}
                 >
                   <span
                     className={cn(
                       "block text-sm text-foreground",
-                      current && "font-semibold text-un-blue-text",
+                      current && "font-medium text-un-blue-text",
                     )}
                   >
                     {page.label}
@@ -547,9 +557,8 @@ function NavGroup({
                             aria-current={subCurrent ? "page" : undefined}
                             onClick={close}
                             className={cn(
-                              "block rounded-md px-2 py-1 text-xs text-foreground/80 transition-colors hover:bg-un-blue-surface hover:text-foreground focus-visible:ring-2 focus-visible:ring-un-blue focus-visible:outline-none",
-                              subCurrent &&
-                                "bg-un-blue-surface font-semibold text-un-blue-text",
+                              "block rounded-md px-2 py-1 text-xs text-foreground/80 transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-un-blue focus-visible:outline-none",
+                              subCurrent && "font-medium text-un-blue-text",
                             )}
                           >
                             {sub.label}
