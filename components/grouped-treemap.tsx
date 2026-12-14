@@ -518,6 +518,8 @@ interface MagnifiedLeaf {
   value: React.ReactNode;
   color: string;
   textColor?: string;
+  /** The tile's segments, from the top, as shares of its height. */
+  segments?: readonly { key: string; share: number; color: string }[];
 }
 
 /**
@@ -578,10 +580,26 @@ function MagnifiedTile({
         visibility: height === null ? "hidden" : undefined,
       }}
     >
-      <span className="min-w-0 font-semibold break-words">{leaf.name}</span>
-      <span className="tabular-nums">{leaf.value}</span>
+      {leaf.segments?.length ? (
+        <span aria-hidden="true" className="absolute inset-0 flex flex-col">
+          {leaf.segments.map((segment) => (
+            <span
+              key={segment.key}
+              className="shrink-0"
+              style={{
+                height: `${segment.share * 100}%`,
+                backgroundColor: segment.color,
+              }}
+            />
+          ))}
+        </span>
+      ) : null}
+      <span className="relative min-w-0 font-semibold break-words">
+        {leaf.name}
+      </span>
+      <span className="relative tabular-nums">{leaf.value}</span>
       {openLabel && (
-        <span className="mt-0.5 opacity-80">{openLabel}</span>
+        <span className="relative mt-0.5 opacity-80">{openLabel}</span>
       )}
     </div>,
     document.body,
@@ -1683,6 +1701,16 @@ export function GroupedTreemap<
                                       leaf.valueLabel ?? formatValue(leaf.value),
                                     color: tileColor,
                                     textColor: leaf.textColor,
+                                    segments:
+                                      segmentDenominator > 0
+                                        ? visibleSegments.map((segment) => ({
+                                            key: segment.key,
+                                            share:
+                                              segment.value /
+                                              segmentDenominator,
+                                            color: segment.color,
+                                          }))
+                                        : undefined,
                                   }
                                 : null,
                             );
