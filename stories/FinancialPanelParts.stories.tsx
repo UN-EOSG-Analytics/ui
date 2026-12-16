@@ -221,6 +221,7 @@ export const Inventory: Story = {
 
 function BreakdownExample() {
   const [expanded, setExpanded] = React.useState(false);
+  const [detailsOpen, setDetailsOpen] = React.useState(false);
   return (
     <ul className="max-w-lg space-y-1">
       <FinancialBreakdownRow
@@ -248,7 +249,15 @@ function BreakdownExample() {
                 A longer budget class label that truncates on narrow screens
               </span>
             }
-          />
+            toggleKind="details"
+            expanded={detailsOpen}
+            onToggle={() => setDetailsOpen(!detailsOpen)}
+          >
+            <p className="ms-9 mb-2 text-xs">
+              A row without lower levels opens its own details, such as its
+              funding split and sources, with the info icon.
+            </p>
+          </FinancialBreakdownRow>
         </ul>
       </FinancialBreakdownRow>
     </ul>

@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Info } from "lucide-react";
 import { Tooltip } from "./tooltip";
 import { cn } from "../lib/utils";
 
@@ -15,6 +15,15 @@ export interface FinancialBreakdownRowProps {
   depth?: number;
   expanded?: boolean;
   onToggle?: () => void;
+  /**
+   * What the toggle opens. "parts" (default): rows below this one in the
+   * hierarchy, drawn with a chevron. "details": facts about this row only,
+   * such as its funding split and sources, drawn with an info icon, so that
+   * readers do not expect lower levels.
+   */
+  toggleKind?: "parts" | "details";
+  /** The id of the element that the toggle shows. */
+  controls?: string;
   children?: ReactNode;
 }
 
@@ -29,6 +38,8 @@ export function FinancialBreakdownRow({
   depth = 0,
   expanded,
   onToggle,
+  toggleKind = "parts",
+  controls,
   children,
 }: FinancialBreakdownRowProps) {
   const Row = onToggle ? "button" : "div";
@@ -40,6 +51,7 @@ export function FinancialBreakdownRow({
             type={onToggle ? "button" : undefined}
             tabIndex={onToggle ? undefined : 0}
             aria-expanded={onToggle ? expanded : undefined}
+            aria-controls={onToggle && expanded ? controls : undefined}
             onClick={onToggle}
             className={cn(
               "text-xs font-normal",
@@ -48,13 +60,17 @@ export function FinancialBreakdownRow({
           >
             {onToggle ? (
               <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-un-blue/10 text-un-blue group-hover:bg-un-blue group-hover:text-un-white">
-                <ChevronRight
-                  aria-hidden="true"
-                  className={cn(
-                    "size-4 transition-transform",
-                    expanded && "rotate-90",
-                  )}
-                />
+                {toggleKind === "details" ? (
+                  <Info aria-hidden="true" className="size-3.5" />
+                ) : (
+                  <ChevronRight
+                    aria-hidden="true"
+                    className={cn(
+                      "size-4 transition-transform",
+                      expanded && "rotate-90",
+                    )}
+                  />
+                )}
               </span>
             ) : (
               <span className="size-6" aria-hidden="true" />
