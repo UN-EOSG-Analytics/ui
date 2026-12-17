@@ -38,6 +38,36 @@ let openSidePanels = 0;
 // When one side panel replaces another (a remount on a tile switch), focus
 // stays where the user is instead of jumping into the new panel.
 let lastSidePanelUnmount = -Infinity;
+/** Releases the hold of holdSidePanelSpace, if any. */
+let releaseHold: (() => void) | null = null;
+
+/**
+ * Keep the space of the open side panel while one panel replaces another
+ * whose content loads first: the page does not widen and narrow again in the
+ * gap. The next side panel that opens ends the hold, or `timeoutMs` does.
+ * Does nothing when no side panel is open (a modal drawer pushes nothing).
+ */
+export function holdSidePanelSpace(timeoutMs = 3000) {
+  if (typeof document === "undefined") return;
+  const root = document.documentElement;
+  if (root.dataset.detailPanel !== "side") return;
+  releaseHold?.();
+  openSidePanels += 1;
+  const timer = window.setTimeout(() => release(), timeoutMs);
+  const release = () => {
+    if (releaseHold !== release) return;
+    releaseHold = null;
+    window.clearTimeout(timer);
+    openSidePanels -= 1;
+    if (openSidePanels === 0) delete root.dataset.detailPanel;
+  };
+  releaseHold = release;
+}
+
+/** End a hold of holdSidePanelSpace now, e.g. when the panel closes. */
+export function releaseSidePanelSpace() {
+  releaseHold?.();
+}
 
 function isEditable(target: EventTarget | null) {
   return (
@@ -72,6 +102,8 @@ function useSidePanelPush(active: boolean) {
     const root = document.documentElement;
     openSidePanels += 1;
     root.dataset.detailPanel = "side";
+    // The panel that a hold waited for is open: it keeps the space now.
+    releaseHold?.();
     return () => {
       openSidePanels -= 1;
       lastSidePanelUnmount = performance.now();
