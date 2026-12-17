@@ -184,12 +184,16 @@ export interface GroupedTreemapViewLabels {
   /** `otherRows: "list"`: the button that shows all rows again. */
   showAll?: string;
   /**
-   * The words of the "opens details" cue: on a large tile under the pointer
-   * or keyboard focus, in the enlarged copy of a small tile, and in the
-   * screen-reader description of every tile that opens details.
+   * The words of the "opens details" cue on a large tile under the pointer
+   * or keyboard focus, and in the screen-reader description of every tile
+   * that opens details.
    */
   seeDetails?: string;
-  /** @deprecated Use `seeDetails`; it now names the cue everywhere. */
+  /**
+   * The call to action in the enlarged copy of a small tile. The copy
+   * follows the pointer and cannot be clicked, so it asks for a click on the
+   * tile, as plain text without an arrow.
+   */
   magnifiedOpen?: string;
 }
 
@@ -202,7 +206,7 @@ const DEFAULT_VIEW_LABELS: Required<GroupedTreemapViewLabels> = {
   showingOnly: (label) => `Showing ${label}`,
   showAll: "Show all",
   seeDetails: "See details",
-  magnifiedOpen: "",
+  magnifiedOpen: "Click to see details",
 };
 
 /** Options of the List view (see `RankedDetailList`). */
@@ -671,14 +675,7 @@ function MagnifiedTile({
       </span>
       <span className="relative tabular-nums">{leaf.value}</span>
       {openLabel && (
-        <span className="relative mt-1 inline-flex w-fit items-center gap-1 rounded-full bg-un-black/80 px-2 py-0.5 text-un-white">
-          {openLabel}
-          <ArrowRight
-            aria-hidden="true"
-            className="size-3.5 shrink-0 rtl:-scale-x-100"
-            strokeWidth={2.5}
-          />
-        </span>
+        <span className="relative mt-0.5 opacity-80">{openLabel}</span>
       )}
     </div>,
     document.body,
@@ -2085,7 +2082,7 @@ export function GroupedTreemap<
             leaf={magnifiedLeaf}
             openLabel={
               magnifiedLeaf.opens
-                ? viewLabels.magnifiedOpen || viewLabels.seeDetails
+                ? viewLabels.magnifiedOpen
                 : undefined
             }
           />
