@@ -267,6 +267,59 @@ export const ExpandableBreakdown: Story = {
   render: () => <BreakdownExample />,
 };
 
+function LinkedBreakdownExample() {
+  const [expanded, setExpanded] = React.useState(true);
+  const open = (event: React.MouseEvent<HTMLAnchorElement>) =>
+    event.preventDefault();
+  return (
+    <ul className="max-w-lg space-y-1">
+      <FinancialBreakdownRow
+        label="A component without parts"
+        value="—"
+        bar={<FinancialPanelBar percent={20} color="var(--color-un-blue)" />}
+        tooltip="A component without parts"
+        href="#item=component"
+        onOpen={open}
+        openLabel="open details"
+      />
+      <FinancialBreakdownRow
+        label="A component with parts"
+        value="—"
+        bar={<FinancialPanelBar percent={75} color="var(--color-un-blue)" />}
+        tooltip="A component with parts"
+        href="#item=parent"
+        onOpen={open}
+        openLabel="open details"
+        expanded={expanded}
+        onToggle={() => setExpanded(!expanded)}
+        controls="linked-parts"
+      >
+        <ul id="linked-parts" className="mt-1 space-y-1">
+          <FinancialBreakdownRow
+            label="A longer subprogramme label that wraps to a second line on narrow screens instead of being cut"
+            depth={1}
+            value="—"
+            bar={
+              <FinancialPanelBar percent={35} color="var(--color-un-blue)" />
+            }
+            tooltip="A longer subprogramme label"
+            href="#item=child"
+            onOpen={open}
+            openLabel="open details"
+          />
+        </ul>
+      </FinancialBreakdownRow>
+    </ul>
+  );
+}
+/**
+ * Link mode: the chevron opens the parts in place; the row itself opens the
+ * item's own panel, with its funding split and sources.
+ */
+export const LinkedBreakdown: Story = {
+  render: () => <LinkedBreakdownExample />,
+};
+
 export const FinancialSummary: Story = {
   render: () => (
     <div className="max-w-lg space-y-4">

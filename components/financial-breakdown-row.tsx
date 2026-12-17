@@ -1,7 +1,7 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { ChevronRight, Info } from "lucide-react";
+import type { MouseEvent, ReactNode } from "react";
+import { ArrowRight, ChevronRight, Info } from "lucide-react";
 import { Tooltip } from "./tooltip";
 import { cn } from "../lib/utils";
 
@@ -24,8 +24,27 @@ export interface FinancialBreakdownRowProps {
   toggleKind?: "parts" | "details";
   /** The id of the element that the toggle shows. */
   controls?: string;
+  /**
+   * Link mode: the row opens the item's own view, such as its detail panel.
+   * The label, bar and amount become one link with a trailing arrow. A
+   * toggle, if given, stays a separate chevron button before the link and
+   * opens the rows below in place. The label takes the full width and wraps
+   * to two lines; the bar sits below it on a fixed track, so bars stay
+   * comparable across levels; pass a bar without its own height padding. `null` keeps this layout for a row in the same list
+   * that has no view of its own: no link and no arrow.
+   */
+  href?: string | null;
+  /** Called on a plain click of the link (the caller may prevent default). */
+  onOpen?: (event: MouseEvent<HTMLAnchorElement>) => void;
+  /** Screen-reader text after the label of the link, e.g. "open details". */
+  openLabel?: string;
+  /** Extra attributes for the link, e.g. a data key to find it again. */
+  linkProps?: Record<`data-${string}`, string>;
   children?: ReactNode;
 }
+
+const TOGGLE_DISC =
+  "flex size-6 shrink-0 items-center justify-center rounded-full bg-un-blue/10 text-un-blue";
 
 /** Compact hierarchy row; callers retain financial calculations and tree state. */
 export function FinancialBreakdownRow({
@@ -40,8 +59,108 @@ export function FinancialBreakdownRow({
   onToggle,
   toggleKind = "parts",
   controls,
+  href,
+  onOpen,
+  openLabel,
+  linkProps,
   children,
 }: FinancialBreakdownRowProps) {
+  if (href !== undefined)
+    return (
+      <li>
+        <div
+          className="grid grid-cols-[2.5rem_minmax(0,1fr)] items-center gap-x-0.5 sm:grid-cols-[2rem_minmax(0,1fr)]"
+          style={{ paddingInlineStart: `${depth * 0.75}rem` }}
+        >
+          {onToggle ? (
+            <button
+              type="button"
+              aria-expanded={expanded}
+              aria-controls={expanded ? controls : undefined}
+              aria-label={`Parts of ${label}`}
+              onClick={onToggle}
+              className="group/toggle flex size-10 items-center justify-center justify-self-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-un-blue sm:size-8"
+            >
+              <span
+                className={cn(
+                  TOGGLE_DISC,
+                  "group-hover/toggle:bg-un-blue group-hover/toggle:text-un-white",
+                  expanded && "bg-un-blue text-un-white",
+                )}
+              >
+                <ChevronRight
+                  aria-hidden="true"
+                  className={cn(
+                    "size-4 transition-transform motion-reduce:transition-none",
+                    expanded && "rotate-90",
+                  )}
+                />
+              </span>
+            </button>
+          ) : (
+            <span aria-hidden="true" />
+          )}
+          <Tooltip width={380} content={tooltip} interactive={interactiveTooltip}>
+            {(() => {
+              const content = (
+                <>
+                  <span className="col-start-1 row-start-1 flex min-w-0 items-center gap-1.5 leading-tight">
+                    {badge}
+                    <span
+                      className={cn(
+                        "line-clamp-2 break-words",
+                        href !== null && "group-hover:underline",
+                      )}
+                    >
+                      {label}
+                    </span>
+                  </span>
+                  {/* A fixed track, so bars compare across levels. */}
+                  <span className="col-start-1 row-start-2 block w-28 sm:w-36">
+                    {bar}
+                  </span>
+                  <span className="col-start-2 row-span-2 row-start-1 justify-self-end text-xs whitespace-nowrap tabular-nums">
+                    {value}
+                  </span>
+                  {href !== null && openLabel && (
+                    <span className="sr-only">, {openLabel}</span>
+                  )}
+                  {href !== null ? (
+                    <ArrowRight
+                      aria-hidden="true"
+                      className="col-start-3 row-span-2 row-start-1 size-3.5 text-gray-400 group-hover:text-un-blue"
+                    />
+                  ) : (
+                    <span aria-hidden="true" />
+                  )}
+                </>
+              );
+              const className = cn(
+                "text-xs font-normal",
+                "group grid min-h-10 w-full min-w-0 grid-cols-[minmax(0,1fr)_auto_0.875rem] items-center gap-x-2 gap-y-1 rounded-sm px-1 py-1 text-start text-foreground no-underline sm:gap-x-3",
+                href !== null &&
+                  "hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-un-blue",
+              );
+              return href === null ? (
+                <div tabIndex={0} className={className}>
+                  {content}
+                </div>
+              ) : (
+                <a
+                  href={href}
+                  onClick={onOpen}
+                  {...linkProps}
+                  className={className}
+                >
+                  {content}
+                </a>
+              );
+            })()}
+          </Tooltip>
+        </div>
+        {expanded && children}
+      </li>
+    );
   const Row = onToggle ? "button" : "div";
   return (
     <li>
@@ -59,7 +178,7 @@ export function FinancialBreakdownRow({
             )}
           >
             {onToggle ? (
-              <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-un-blue/10 text-un-blue group-hover:bg-un-blue group-hover:text-un-white">
+              <span className={cn(TOGGLE_DISC, "group-hover:bg-un-blue group-hover:text-un-white")}>
                 {toggleKind === "details" ? (
                   <Info aria-hidden="true" className="size-3.5" />
                 ) : (
