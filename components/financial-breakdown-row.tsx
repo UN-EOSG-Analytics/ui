@@ -29,10 +29,10 @@ export interface FinancialBreakdownRowProps {
    * The label, bar and amount become one link with a trailing arrow. A
    * toggle, if given, stays a separate chevron button before the link and
    * opens the rows below in place; with `toggleKind: "details"` it is an
-   * info button after the link instead. The label takes the full width and wraps
-   * to two lines; the bar sits below it on a fixed track, so bars stay
-   * comparable across levels; pass a bar without its own height padding.
-   * The full label is visible, so link mode has no tooltip. `null` keeps this layout for a row in the same list
+   * info button after the link instead. The row is one line: the label (two
+   * lines on small screens, else one, with the full label as its title), the bar on a fixed track (bars stay comparable
+   * across levels; pass a bar without its own height padding), the amount
+   * and the arrow. The full label is visible, so link mode has no tooltip. `null` keeps this layout for a row in the same list
    * that has no view of its own: no link and no arrow.
    */
   href?: string | null;
@@ -134,11 +134,14 @@ export function FinancialBreakdownRow({
           {(() => {
               const content = (
                 <>
-                  <span className="col-start-1 row-start-1 flex min-w-0 items-center gap-1.5 leading-tight">
+                  <span className="flex min-w-0 items-center gap-1.5 leading-tight">
                     {badge}
                     <span
+                      // One line from sm, as rows without links; the hover
+                      // title and the link name keep the full label.
+                      title={typeof label === "string" ? label : undefined}
                       className={cn(
-                        "line-clamp-2 break-words",
+                        "line-clamp-2 break-words sm:line-clamp-1",
                         href !== null && "group-hover:underline",
                       )}
                     >
@@ -146,10 +149,8 @@ export function FinancialBreakdownRow({
                     </span>
                   </span>
                   {/* A fixed track, so bars compare across levels. */}
-                  <span className="col-start-1 row-start-2 block w-28 sm:w-36">
-                    {bar}
-                  </span>
-                  <span className="col-start-2 row-span-2 row-start-1 justify-self-end text-xs whitespace-nowrap tabular-nums">
+                  <span className="block">{bar}</span>
+                  <span className="justify-self-end text-xs whitespace-nowrap tabular-nums">
                     {value}
                     {href !== null && openLabel && (
                       <span className="sr-only"> {openLabel}</span>
@@ -158,7 +159,7 @@ export function FinancialBreakdownRow({
                   {href !== null ? (
                     <ArrowRight
                       aria-hidden="true"
-                      className="col-start-3 row-span-2 row-start-1 size-3.5 text-gray-400 group-hover:text-un-blue rtl:-scale-x-100"
+                      className="size-3.5 text-gray-400 group-hover:text-un-blue rtl:-scale-x-100"
                     />
                   ) : (
                     <span aria-hidden="true" />
@@ -167,7 +168,8 @@ export function FinancialBreakdownRow({
               );
               const className = cn(
                 "text-xs font-normal",
-                "group grid min-h-10 w-full min-w-0 grid-cols-[minmax(0,1fr)_auto_0.875rem] items-center gap-x-2 gap-y-1 rounded-sm px-1 py-1 text-start text-foreground no-underline sm:gap-x-3",
+                // One line, as compact as rows without links: label, bar, amount, arrow.
+                "group grid min-h-10 w-full min-w-0 grid-cols-[minmax(0,1fr)_4rem_auto_0.875rem] items-center gap-x-2 rounded-sm px-1 py-0.5 text-start text-foreground no-underline sm:min-h-8 sm:grid-cols-[minmax(0,1fr)_5rem_auto_0.875rem] sm:gap-x-3",
                 href !== null &&
                   "hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-un-blue",
               );

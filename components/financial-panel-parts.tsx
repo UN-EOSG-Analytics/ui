@@ -344,7 +344,8 @@ export function FinancialPanelRankedRow({
       </>
     );
     const className =
-      "group -mx-1 flex min-h-10 w-[calc(100%+0.5rem)] items-center gap-2 rounded-sm px-1 no-underline sm:min-h-7";
+      // As compact as rows without links; a touch target on small screens.
+      "group -mx-1 flex min-h-11 w-[calc(100%+0.5rem)] items-center gap-2 rounded-sm px-1 no-underline sm:min-h-0";
     return href === null ? (
       <div className={className}>{content}</div>
     ) : (
