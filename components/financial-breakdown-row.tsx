@@ -30,14 +30,21 @@ export interface FinancialBreakdownRowProps {
    * toggle, if given, stays a separate chevron button before the link and
    * opens the rows below in place. The label takes the full width and wraps
    * to two lines; the bar sits below it on a fixed track, so bars stay
-   * comparable across levels; pass a bar without its own height padding. `null` keeps this layout for a row in the same list
+   * comparable across levels; pass a bar without its own height padding.
+   * The full label is visible, so link mode has no tooltip. `null` keeps this layout for a row in the same list
    * that has no view of its own: no link and no arrow.
    */
   href?: string | null;
   /** Called on a plain click of the link (the caller may prevent default). */
   onOpen?: (event: MouseEvent<HTMLAnchorElement>) => void;
-  /** Screen-reader text after the label of the link, e.g. "open details". */
+  /** Screen-reader text at the end of the link name, e.g. "open details". */
   openLabel?: string;
+  /**
+   * Link mode: keep the chevron column when this row has no toggle, so that
+   * labels line up with sibling rows that have one (default). Set false when
+   * no row of the list has parts.
+   */
+  reserveToggle?: boolean;
   /** Extra attributes for the link, e.g. a data key to find it again. */
   linkProps?: Record<`data-${string}`, string>;
   children?: ReactNode;
@@ -62,6 +69,7 @@ export function FinancialBreakdownRow({
   href,
   onOpen,
   openLabel,
+  reserveToggle = true,
   linkProps,
   children,
 }: FinancialBreakdownRowProps) {
@@ -69,7 +77,12 @@ export function FinancialBreakdownRow({
     return (
       <li>
         <div
-          className="grid grid-cols-[2.5rem_minmax(0,1fr)] items-center gap-x-0.5 sm:grid-cols-[2rem_minmax(0,1fr)]"
+          className={cn(
+            "grid items-center",
+            onToggle || reserveToggle
+              ? "grid-cols-[2.5rem_minmax(0,1fr)] gap-x-0.5 sm:grid-cols-[2rem_minmax(0,1fr)]"
+              : "grid-cols-[minmax(0,1fr)]",
+          )}
           style={{ paddingInlineStart: `${depth * 0.75}rem` }}
         >
           {onToggle ? (
@@ -98,10 +111,9 @@ export function FinancialBreakdownRow({
               </span>
             </button>
           ) : (
-            <span aria-hidden="true" />
+            reserveToggle && <span aria-hidden="true" />
           )}
-          <Tooltip width={380} content={tooltip} interactive={interactiveTooltip}>
-            {(() => {
+          {(() => {
               const content = (
                 <>
                   <span className="col-start-1 row-start-1 flex min-w-0 items-center gap-1.5 leading-tight">
@@ -121,10 +133,10 @@ export function FinancialBreakdownRow({
                   </span>
                   <span className="col-start-2 row-span-2 row-start-1 justify-self-end text-xs whitespace-nowrap tabular-nums">
                     {value}
+                    {href !== null && openLabel && (
+                      <span className="sr-only"> {openLabel}</span>
+                    )}
                   </span>
-                  {href !== null && openLabel && (
-                    <span className="sr-only">, {openLabel}</span>
-                  )}
                   {href !== null ? (
                     <ArrowRight
                       aria-hidden="true"
@@ -142,7 +154,7 @@ export function FinancialBreakdownRow({
                   "hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-un-blue",
               );
               return href === null ? (
-                <div tabIndex={0} className={className}>
+                <div className={className}>
                   {content}
                 </div>
               ) : (
@@ -156,7 +168,6 @@ export function FinancialBreakdownRow({
                 </a>
               );
             })()}
-          </Tooltip>
         </div>
         {expanded && children}
       </li>
