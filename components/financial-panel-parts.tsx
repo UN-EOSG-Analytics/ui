@@ -312,7 +312,8 @@ export function FinancialPanelRankedRow({
           title={title ?? label}
           className={cn(
             "text-xs font-normal",
-            "w-24 shrink-0 truncate text-start text-foreground",
+            // Touch has no hover title: long names wrap there.
+            "w-24 shrink-0 break-words text-start text-foreground sm:truncate",
             href !== null && "group-hover:text-un-blue-text group-hover:underline",
             labelClassName,
           )}

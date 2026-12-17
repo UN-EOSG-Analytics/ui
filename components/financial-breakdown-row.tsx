@@ -46,6 +46,11 @@ export interface FinancialBreakdownRowProps {
    * no row of the list has parts.
    */
   reserveToggle?: boolean;
+  /**
+   * Link mode: keep the info-button column at the end when this row has no
+   * details toggle, so that arrows line up with sibling rows that have one.
+   */
+  reserveDetails?: boolean;
   /** Extra attributes for the link, e.g. a data key to find it again. */
   linkProps?: Record<`data-${string}`, string>;
   children?: ReactNode;
@@ -71,27 +76,34 @@ export function FinancialBreakdownRow({
   onOpen,
   openLabel,
   reserveToggle = true,
+  reserveDetails = false,
   linkProps,
   children,
 }: FinancialBreakdownRowProps) {
   // Link mode with details: the link opens the item's view; a trailing info
   // button shows facts about this row (such as its sources) in place.
   const detailsToggle = Boolean(onToggle) && toggleKind === "details";
+  const partsToggle = Boolean(onToggle) && !detailsToggle;
+  // Columns: chevron (or its empty slot), the row, info button (or its slot).
+  const leading = partsToggle || reserveToggle;
+  const trailing = detailsToggle || reserveDetails;
   if (href !== undefined)
     return (
       <li>
         <div
           className={cn(
             "grid items-center",
-            detailsToggle
-              ? "grid-cols-[minmax(0,1fr)_2.5rem] gap-x-0.5 sm:grid-cols-[minmax(0,1fr)_2rem]"
-              : onToggle || reserveToggle
-                ? "grid-cols-[2.5rem_minmax(0,1fr)] gap-x-0.5 sm:grid-cols-[2rem_minmax(0,1fr)]"
-                : "grid-cols-[minmax(0,1fr)]",
+            leading && trailing
+              ? "grid-cols-[2.5rem_minmax(0,1fr)_2.5rem] gap-x-0.5 sm:grid-cols-[2rem_minmax(0,1fr)_2rem]"
+              : trailing
+                ? "grid-cols-[minmax(0,1fr)_2.5rem] gap-x-0.5 sm:grid-cols-[minmax(0,1fr)_2rem]"
+                : leading
+                  ? "grid-cols-[2.5rem_minmax(0,1fr)] gap-x-0.5 sm:grid-cols-[2rem_minmax(0,1fr)]"
+                  : "grid-cols-[minmax(0,1fr)]",
           )}
           style={{ paddingInlineStart: `${depth * 0.75}rem` }}
         >
-          {detailsToggle ? null : onToggle ? (
+          {partsToggle ? (
             <button
               type="button"
               aria-expanded={expanded}
@@ -117,7 +129,7 @@ export function FinancialBreakdownRow({
               </span>
             </button>
           ) : (
-            reserveToggle && <span aria-hidden="true" />
+            leading && <span aria-hidden="true" />
           )}
           {(() => {
               const content = (
@@ -146,7 +158,7 @@ export function FinancialBreakdownRow({
                   {href !== null ? (
                     <ArrowRight
                       aria-hidden="true"
-                      className="col-start-3 row-span-2 row-start-1 size-3.5 text-gray-400 group-hover:text-un-blue"
+                      className="col-start-3 row-span-2 row-start-1 size-3.5 text-gray-400 group-hover:text-un-blue rtl:-scale-x-100"
                     />
                   ) : (
                     <span aria-hidden="true" />
@@ -174,6 +186,7 @@ export function FinancialBreakdownRow({
                 </a>
               );
             })()}
+          {reserveDetails && !detailsToggle && <span aria-hidden="true" />}
           {detailsToggle && (
             <button
               type="button"
@@ -186,7 +199,7 @@ export function FinancialBreakdownRow({
               {/* Quiet until used: one per row, beside the row's arrow. */}
               <span
                 className={cn(
-                  "flex size-6 shrink-0 items-center justify-center rounded-full text-gray-400",
+                  "flex size-6 shrink-0 items-center justify-center rounded-full text-gray-500",
                   "group-hover/toggle:bg-un-blue/10 group-hover/toggle:text-un-blue",
                   expanded && "bg-un-blue text-un-white group-hover/toggle:bg-un-blue group-hover/toggle:text-un-white",
                 )}
