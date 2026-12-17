@@ -184,10 +184,12 @@ export interface GroupedTreemapViewLabels {
   /** `otherRows: "list"`: the button that shows all rows again. */
   showAll?: string;
   /**
-   * The cue in the enlarged copy of a small tile that opens details. The copy
-   * follows the pointer and cannot be clicked, so it says to click the tile
-   * instead of showing the arrow of large tiles.
+   * The words of the "opens details" cue: on a large tile under the pointer
+   * or keyboard focus, in the enlarged copy of a small tile, and in the
+   * screen-reader description of every tile that opens details.
    */
+  seeDetails?: string;
+  /** @deprecated Use `seeDetails`; it now names the cue everywhere. */
   magnifiedOpen?: string;
 }
 
@@ -199,7 +201,8 @@ const DEFAULT_VIEW_LABELS: Required<GroupedTreemapViewLabels> = {
   openInList: (label) => `Show ${label} in the list`,
   showingOnly: (label) => `Showing ${label}`,
   showAll: "Show all",
-  magnifiedOpen: "Click to see details",
+  seeDetails: "See details",
+  magnifiedOpen: "",
 };
 
 /** Options of the List view (see `RankedDetailList`). */
@@ -432,6 +435,11 @@ const TILE_LINE_HEIGHT = 15;
 const TILE_PADDING = 16;
 // Room for the corner arrow (28px badge and its 6px inset).
 const TILE_ARROW_SPACE = 34;
+// A dimmed tile (another tile is selected) shows its fill at this opacity
+// over the white page, with black text. Up to 0.5, every fill colour then
+// composites to channels of at least 128, so black text keeps at least
+// 5.2:1 contrast; 0.45 leaves a margin.
+const DIMMED_FILL_OPACITY = 0.45;
 const MAGNIFIED_MIN_WIDTH = 128;
 const MAGNIFIED_MAX_WIDTH = 248;
 // Space between the pointer and the preview above it.
@@ -454,6 +462,35 @@ function estimateWrappedLines(text: string, width: number): number {
     }
   }
   return lines;
+}
+
+const TILE_PILL_HEIGHT = 32;
+// Room around the pill: above it, and between it and the label.
+const TILE_PILL_MARGIN = 8;
+
+/**
+ * Where the centred "See details" pill of a large tile goes: its top offset,
+ * in the middle of the space above the label as it shows under the pointer
+ * (the full, wrapped name). Null when it does not fit: the tile then shows
+ * the round corner arrow.
+ */
+function tilePillTop(
+  name: string,
+  cueLabel: string,
+  rect: TreemapRect,
+  { valueShown, compact }: { valueShown: boolean; compact: boolean },
+): number | null {
+  // A short row's heading overlays its leading tile at the top.
+  if (compact) return null;
+  const pillWidth = cueLabel.length * 7.5 + 24 + 22;
+  if (rect.width < pillWidth + 2 * TILE_PILL_MARGIN) return null;
+  const nameLines = estimateWrappedLines(name, rect.width - TILE_PADDING);
+  if (!Number.isFinite(nameLines)) return null;
+  const labelHeight =
+    TILE_PADDING + (nameLines + (valueShown ? 1 : 0)) * TILE_LINE_HEIGHT;
+  const free = rect.height - labelHeight;
+  if (free < TILE_PILL_HEIGHT + 2 * TILE_PILL_MARGIN) return null;
+  return Math.round((free - TILE_PILL_HEIGHT) / 2);
 }
 
 /**
@@ -492,18 +529,41 @@ function leafHoverMode(
     : "magnify";
 }
 
-/** The "opens details" cue on an activatable tile. */
-function TileArrow({ className, color }: { className?: string; color?: string }) {
+// The "opens details" cue shows under the pointer (hover-capable devices
+// only: Tailwind's hover variants) and on keyboard focus. Its dark backing
+// does not depend on the tile colour, so it reads on pale and dark fills.
+const TILE_CUE_CLASS =
+  "pointer-events-none z-[3] bg-un-black/80 text-un-white shadow-md opacity-0 group-hover/treemap-tile:opacity-100 group-focus-visible/treemap-tile:opacity-100 motion-safe:transition-opacity motion-safe:duration-150";
+
+/** The compact "opens details" cue: a round arrow in the tile's corner. */
+function TileArrow({ className }: { className?: string }) {
   return (
     <span
       aria-hidden="true"
       className={cn(
-        "pointer-events-none flex size-7 shrink-0 items-center justify-center rounded-full bg-un-white shadow-md",
+        TILE_CUE_CLASS,
+        "flex size-7 shrink-0 items-center justify-center rounded-full",
         className,
       )}
-      style={{ color: color ?? "var(--color-un-black)" }}
     >
       <ArrowRight className="size-4" strokeWidth={2.5} />
+    </span>
+  );
+}
+
+/** The "opens details" cue of a large tile: words and an arrow, centred. */
+function TileOpenPill({ label, top }: { label: string; top: number }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        TILE_CUE_CLASS,
+        "absolute start-1/2 flex h-8 -translate-x-1/2 items-center gap-1.5 rounded-full px-3 text-sm font-medium whitespace-nowrap rtl:translate-x-1/2",
+      )}
+      style={{ top }}
+    >
+      {label}
+      <ArrowRight className="size-4 shrink-0 rtl:-scale-x-100" strokeWidth={2.5} />
     </span>
   );
 }
@@ -599,7 +659,14 @@ function MagnifiedTile({
       </span>
       <span className="relative tabular-nums">{leaf.value}</span>
       {openLabel && (
-        <span className="relative mt-0.5 opacity-80">{openLabel}</span>
+        <span className="relative mt-1 inline-flex w-fit items-center gap-1 rounded-full bg-un-black/80 px-2 py-0.5 text-un-white">
+          {openLabel}
+          <ArrowRight
+            aria-hidden="true"
+            className="size-3.5 shrink-0 rtl:-scale-x-100"
+            strokeWidth={2.5}
+          />
+        </span>
       )}
     </div>,
     document.body,
@@ -1613,6 +1680,7 @@ export function GroupedTreemap<
                             `${leaf.label}: ${leaf.valueLabel ?? formatAccessibleValue(leaf.value)}`,
                             accessibleSegments || null,
                             leaf.accessibleDescription?.trim() || null,
+                            leaf.onActivate ? viewLabels.seeDetails : null,
                           ]
                             .filter((part): part is string => Boolean(part))
                             .map((part) =>
@@ -1666,6 +1734,18 @@ export function GroupedTreemap<
                           const expanded =
                             hoverMode === "tile" &&
                             hoveredLeaf === leafLayout.key;
+                          const pillTop =
+                            hoverMode === "tile"
+                              ? tilePillTop(
+                                  fullName,
+                                  viewLabels.seeDetails,
+                                  leafLayout.rect,
+                                  {
+                                    valueShown: canShowValue,
+                                    compact: compactLeadingLabel,
+                                  },
+                                )
+                              : null;
                           const tileColor =
                             leaf.color ?? row.color ?? "var(--color-un-blue)";
                           const startLeafHover = (
@@ -1836,7 +1916,7 @@ export function GroupedTreemap<
                                   opacity: searchMiss
                                     ? 0.35
                                     : dimmed
-                                      ? 0.55
+                                      ? DIMMED_FILL_OPACITY
                                       : undefined,
                                 }}
                               >
@@ -1872,7 +1952,12 @@ export function GroupedTreemap<
                               {canShowLabel && (
                                 <span
                                   aria-hidden="true"
-                                  className="pointer-events-none relative z-[2] flex h-full items-end overflow-hidden p-1.5 text-xs leading-tight drop-shadow-sm sm:p-2"
+                                  className={cn(
+                                    "pointer-events-none relative z-[2] flex h-full items-end overflow-hidden p-1.5 text-xs leading-tight sm:p-2",
+                                    // The shadow lifts light text off the fill;
+                                    // it muddies the dark text of a dimmed tile.
+                                    !dimmed && "drop-shadow-sm",
+                                  )}
                                 >
                                   <span
                                     className={cn(
@@ -1912,12 +1997,17 @@ export function GroupedTreemap<
                                   contrastingFocus={leaf.paleFill}
                                 />
                               )}
-                              {hoverMode === "tile" && (
-                                <TileArrow
-                                  color={tileColor}
-                                  className="absolute end-1.5 top-1.5 z-[3] opacity-0 group-hover/treemap-tile:opacity-100 group-focus-visible/treemap-tile:opacity-100 motion-safe:transition-opacity motion-safe:duration-150"
-                                />
-                              )}
+                              {/* The open item needs no cue: its panel is open. */}
+                              {hoverMode === "tile" &&
+                                !selected &&
+                                (pillTop !== null ? (
+                                  <TileOpenPill
+                                    label={viewLabels.seeDetails}
+                                    top={pillTop}
+                                  />
+                                ) : (
+                                  <TileArrow className="absolute end-1.5 top-1.5" />
+                                ))}
                               {selected && (
                                 <span
                                   aria-hidden="true"
@@ -1969,7 +2059,9 @@ export function GroupedTreemap<
           <MagnifiedTile
             leaf={magnifiedLeaf}
             openLabel={
-              magnifiedLeaf.opens ? viewLabels.magnifiedOpen : undefined
+              magnifiedLeaf.opens
+                ? viewLabels.magnifiedOpen || viewLabels.seeDetails
+                : undefined
             }
           />
         )}
