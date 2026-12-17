@@ -101,7 +101,10 @@ export interface GroupedTreemapLeaf<TLeaf = unknown, TSegment = unknown> {
   borderColor?: string;
   /** Width of the inset outline in pixels. Defaults to one. */
   borderWidth?: number;
-  /** Optional fraction of the tile height outlined from the top. */
+  /**
+   * Optional fraction of the tile height outlined, from the side where the
+   * segments start (`segmentOrigin`).
+   */
   borderFraction?: number;
   /** Localized context appended only to the assistive leaf description. */
   accessibleDescription?: string;
@@ -332,6 +335,12 @@ export interface GroupedTreemapProps<
    * leaf's value (such as financing instruments). Off for decorative fills.
    */
   listSegments?: boolean;
+  /**
+   * Where leaf segments start: "top" (default) stacks them down from the
+   * top, "bottom" stacks them up from the bottom, so a partly filled tile
+   * fills like a glass. The tile, its outline and its enlarged copy follow.
+   */
+  segmentOrigin?: "top" | "bottom";
   footer?: React.ReactNode;
   /**
    * Height in pixels of a label band above each row (name, total, colour
@@ -593,8 +602,9 @@ interface MagnifiedLeaf {
   textColor?: string;
   /** The tile's label halo (white text over fills of several colours). */
   halo?: boolean;
-  /** The tile's segments, from the top, as shares of its height. */
+  /** The tile's segments, from `segmentOrigin`, as shares of its height. */
   segments?: readonly { key: string; share: number; color: string }[];
+  segmentOrigin: "top" | "bottom";
 }
 
 /**
@@ -657,7 +667,13 @@ function MagnifiedTile({
       }}
     >
       {leaf.segments?.length ? (
-        <span aria-hidden="true" className="absolute inset-0 flex flex-col">
+        <span
+          aria-hidden="true"
+          className={cn(
+            "absolute inset-0 flex",
+            leaf.segmentOrigin === "bottom" ? "flex-col-reverse" : "flex-col",
+          )}
+        >
           {leaf.segments.map((segment) => (
             <span
               key={segment.key}
@@ -853,6 +869,7 @@ export function GroupedTreemap<
   otherRows = "zoom",
   listOptions,
   listSegments = false,
+  segmentOrigin = "top",
   showRowLabels = true,
   selectedId,
   zoomable = true,
@@ -1801,6 +1818,7 @@ export function GroupedTreemap<
                                     color: tileColor,
                                     textColor: leaf.textColor,
                                     halo: leaf.labelHalo,
+                                    segmentOrigin,
                                     segments:
                                       segmentDenominator > 0
                                         ? visibleSegments.map((segment) => ({
@@ -1929,7 +1947,10 @@ export function GroupedTreemap<
                               <span
                                 aria-hidden
                                 className={cn(
-                                  "pointer-events-none absolute inset-0 flex flex-col",
+                                  "pointer-events-none absolute inset-0 flex",
+                                  segmentOrigin === "bottom"
+                                    ? "flex-col-reverse"
+                                    : "flex-col",
                                   leaf.onActivate &&
                                     treemapTileFillInteractionClassName,
                                 )}
@@ -1958,6 +1979,9 @@ export function GroupedTreemap<
                                 aria-hidden="true"
                                 className={cn(
                                   "pointer-events-none absolute inset-0 z-[1] shadow-[inset_0_0_0_0.5px_rgba(255,255,255,0.8)]",
+                                  segmentOrigin === "bottom" &&
+                                    leaf.borderFraction !== undefined &&
+                                    "top-auto",
                                   leaf.onActivate &&
                                     leaf.borderFraction === undefined &&
                                     treemapTileBaseBorderClassName,

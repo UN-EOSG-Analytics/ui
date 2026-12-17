@@ -350,3 +350,52 @@ export const OtherRowsOpenTheList: Story = {
     />
   ),
 };
+
+// Partly paid tiles fill from the bottom. Hover a small tile: its enlarged
+// copy stacks the segments the same way.
+const paymentRows: GroupedTreemapRow[] = [
+  {
+    key: "payments",
+    label: "Assessments",
+    leaves: (
+      [
+        ["a", "Contributor A", 120, 120],
+        ["b", "Contributor B", 80, 50],
+        ["c", "Contributor C", 30, 12],
+        ["d", "Contributor D", 4, 1],
+        ["e", "Contributor E", 3, 3],
+      ] as const
+    ).map(([key, label, assessed, paid]) => ({
+      key,
+      label,
+      value: assessed,
+      color: "#fff",
+      borderColor: "var(--color-open-funding-assessed)",
+      borderWidth: 2,
+      textColor: "var(--color-gray-900)",
+      onActivate: () => {},
+      segments: [
+        {
+          key: "paid",
+          label: "Paid",
+          value: paid,
+          color: "var(--color-open-funding-assessed)",
+        },
+      ],
+    })),
+  },
+];
+
+export const SegmentsFromBottom: Story = {
+  args: { rows: paymentRows },
+  render: () => (
+    <GroupedTreemap
+      rows={paymentRows}
+      height={320}
+      segmentOrigin="bottom"
+      showRowLabels={false}
+      totalLabel="Assessed"
+      formatValue={(value) => currency.format(value * 1_000_000)}
+    />
+  ),
+};
