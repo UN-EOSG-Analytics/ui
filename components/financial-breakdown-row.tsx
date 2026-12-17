@@ -28,7 +28,8 @@ export interface FinancialBreakdownRowProps {
    * Link mode: the row opens the item's own view, such as its detail panel.
    * The label, bar and amount become one link with a trailing arrow. A
    * toggle, if given, stays a separate chevron button before the link and
-   * opens the rows below in place. The label takes the full width and wraps
+   * opens the rows below in place; with `toggleKind: "details"` it is an
+   * info button after the link instead. The label takes the full width and wraps
    * to two lines; the bar sits below it on a fixed track, so bars stay
    * comparable across levels; pass a bar without its own height padding.
    * The full label is visible, so link mode has no tooltip. `null` keeps this layout for a row in the same list
@@ -73,19 +74,24 @@ export function FinancialBreakdownRow({
   linkProps,
   children,
 }: FinancialBreakdownRowProps) {
+  // Link mode with details: the link opens the item's view; a trailing info
+  // button shows facts about this row (such as its sources) in place.
+  const detailsToggle = Boolean(onToggle) && toggleKind === "details";
   if (href !== undefined)
     return (
       <li>
         <div
           className={cn(
             "grid items-center",
-            onToggle || reserveToggle
-              ? "grid-cols-[2.5rem_minmax(0,1fr)] gap-x-0.5 sm:grid-cols-[2rem_minmax(0,1fr)]"
-              : "grid-cols-[minmax(0,1fr)]",
+            detailsToggle
+              ? "grid-cols-[minmax(0,1fr)_2.5rem] gap-x-0.5 sm:grid-cols-[minmax(0,1fr)_2rem]"
+              : onToggle || reserveToggle
+                ? "grid-cols-[2.5rem_minmax(0,1fr)] gap-x-0.5 sm:grid-cols-[2rem_minmax(0,1fr)]"
+                : "grid-cols-[minmax(0,1fr)]",
           )}
           style={{ paddingInlineStart: `${depth * 0.75}rem` }}
         >
-          {onToggle ? (
+          {detailsToggle ? null : onToggle ? (
             <button
               type="button"
               aria-expanded={expanded}
@@ -168,6 +174,27 @@ export function FinancialBreakdownRow({
                 </a>
               );
             })()}
+          {detailsToggle && (
+            <button
+              type="button"
+              aria-expanded={expanded}
+              aria-controls={expanded ? controls : undefined}
+              aria-label={`Details of ${label}`}
+              onClick={onToggle}
+              className="group/toggle flex size-10 items-center justify-center justify-self-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-un-blue sm:size-8"
+            >
+              {/* Quiet until used: one per row, beside the row's arrow. */}
+              <span
+                className={cn(
+                  "flex size-6 shrink-0 items-center justify-center rounded-full text-gray-400",
+                  "group-hover/toggle:bg-un-blue/10 group-hover/toggle:text-un-blue",
+                  expanded && "bg-un-blue text-un-white group-hover/toggle:bg-un-blue group-hover/toggle:text-un-white",
+                )}
+              >
+                <Info aria-hidden="true" className="size-3.5" />
+              </span>
+            </button>
+          )}
         </div>
         {expanded && children}
       </li>

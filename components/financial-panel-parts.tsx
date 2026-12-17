@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import * as Popover from "@radix-ui/react-popover";
-import { ChevronDown } from "lucide-react";
+import { ArrowRight, ChevronDown } from "lucide-react";
 import { typography } from "../lib/typography";
 import { cn } from "../lib/utils";
 
@@ -274,6 +274,10 @@ export function FinancialPanelRankedRow({
   title,
   value,
   onClick,
+  href,
+  onOpen,
+  openLabel,
+  linkProps,
   badge,
   children,
   labelClassName,
@@ -281,11 +285,81 @@ export function FinancialPanelRankedRow({
   label: string;
   title?: string;
   value: React.ReactNode;
+  /** @deprecated Use `href`: a row that opens a view is a link. */
   onClick?: () => void;
+  /**
+   * Link mode: the row opens the item's own view, such as its detail panel.
+   * The whole row (label, bar, amount) is one link with a trailing arrow, as
+   * in the link mode of FinancialBreakdownRow. `null` keeps the arrow column
+   * empty for a row of the same list that has no view: no link.
+   * The children must not hold other controls.
+   */
+  href?: string | null;
+  /** Called on a plain click of the link (the caller may prevent default). */
+  onOpen?: (event: React.MouseEvent<HTMLAnchorElement>) => void;
+  /** Screen-reader text at the end of the link name, e.g. "open details". */
+  openLabel?: string;
+  /** Extra attributes for the link, e.g. a data key to find it again. */
+  linkProps?: Record<`data-${string}`, string>;
   badge?: React.ReactNode;
   children: React.ReactNode;
   labelClassName?: string;
 }) {
+  if (href !== undefined) {
+    const content = (
+      <>
+        <span
+          title={title ?? label}
+          className={cn(
+            "text-xs font-normal",
+            "w-24 shrink-0 truncate text-start text-foreground",
+            href !== null && "group-hover:text-un-blue-text group-hover:underline",
+            labelClassName,
+          )}
+        >
+          {label}
+        </span>
+        {badge}
+        {children}
+        <span
+          className={cn(
+            typography.caption,
+            "w-16 shrink-0 text-end text-gray-500",
+          )}
+        >
+          {value}
+          {href !== null && openLabel && (
+            <span className="sr-only"> {openLabel}</span>
+          )}
+        </span>
+        {href !== null ? (
+          <ArrowRight
+            aria-hidden="true"
+            className="size-3.5 shrink-0 text-gray-400 group-hover:text-un-blue rtl:-scale-x-100"
+          />
+        ) : (
+          <span aria-hidden="true" className="w-3.5 shrink-0" />
+        )}
+      </>
+    );
+    const className =
+      "group -mx-1 flex min-h-10 w-[calc(100%+0.5rem)] items-center gap-2 rounded-sm px-1 no-underline sm:min-h-7";
+    return href === null ? (
+      <div className={className}>{content}</div>
+    ) : (
+      <a
+        href={href}
+        onClick={onOpen}
+        {...linkProps}
+        className={cn(
+          className,
+          "hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-un-blue",
+        )}
+      >
+        {content}
+      </a>
+    );
+  }
   const Row = badge && onClick ? "button" : "div";
   return (
     <Row
