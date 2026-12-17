@@ -464,7 +464,11 @@ function estimateWrappedLines(text: string, width: number): number {
   return lines;
 }
 
+const LABEL_HALO = "0 0 2px rgb(0 0 0 / 0.85), 0 0 4px rgb(0 0 0 / 0.5)";
 const TILE_PILL_HEIGHT = 32;
+// A row heading (28px) or subgroup label (24px) can cover the top of the
+// leading tile of its row or subgroup.
+const TILE_HEADING_SPACE = 28;
 // Room around the pill: above it, and between it and the label.
 const TILE_PILL_MARGIN = 8;
 
@@ -478,7 +482,11 @@ function tilePillTop(
   name: string,
   cueLabel: string,
   rect: TreemapRect,
-  { valueShown, compact }: { valueShown: boolean; compact: boolean },
+  {
+    valueShown,
+    compact,
+    leading,
+  }: { valueShown: boolean; compact: boolean; leading: boolean },
 ): number | null {
   // A short row's heading overlays its leading tile at the top.
   if (compact) return null;
@@ -488,9 +496,10 @@ function tilePillTop(
   if (!Number.isFinite(nameLines)) return null;
   const labelHeight =
     TILE_PADDING + (nameLines + (valueShown ? 1 : 0)) * TILE_LINE_HEIGHT;
-  const free = rect.height - labelHeight;
+  const reserved = leading ? TILE_HEADING_SPACE : 0;
+  const free = rect.height - labelHeight - reserved;
   if (free < TILE_PILL_HEIGHT + 2 * TILE_PILL_MARGIN) return null;
-  return Math.round((free - TILE_PILL_HEIGHT) / 2);
+  return reserved + Math.round((free - TILE_PILL_HEIGHT) / 2);
 }
 
 /**
@@ -546,7 +555,7 @@ function TileArrow({ className }: { className?: string }) {
         className,
       )}
     >
-      <ArrowRight className="size-4" strokeWidth={2.5} />
+      <ArrowRight className="size-4 rtl:-scale-x-100" strokeWidth={2.5} />
     </span>
   );
 }
@@ -578,6 +587,8 @@ interface MagnifiedLeaf {
   value: React.ReactNode;
   color: string;
   textColor?: string;
+  /** The tile's label halo (white text over fills of several colours). */
+  halo?: boolean;
   /** The tile's segments, from the top, as shares of its height. */
   segments?: readonly { key: string; share: number; color: string }[];
 }
@@ -637,6 +648,7 @@ function MagnifiedTile({
         width,
         backgroundColor: leaf.color,
         color: leaf.textColor,
+        textShadow: leaf.halo ? LABEL_HALO : undefined,
         visibility: height === null ? "hidden" : undefined,
       }}
     >
@@ -1680,7 +1692,10 @@ export function GroupedTreemap<
                             `${leaf.label}: ${leaf.valueLabel ?? formatAccessibleValue(leaf.value)}`,
                             accessibleSegments || null,
                             leaf.accessibleDescription?.trim() || null,
-                            leaf.onActivate ? viewLabels.seeDetails : null,
+                            // The open item's panel is open already.
+                            leaf.onActivate && !(hasSelection && leaf.key === selectedId)
+                              ? viewLabels.seeDetails
+                              : null,
                           ]
                             .filter((part): part is string => Boolean(part))
                             .map((part) =>
@@ -1743,6 +1758,13 @@ export function GroupedTreemap<
                                   {
                                     valueShown: canShowValue,
                                     compact: compactLeadingLabel,
+                                    // At the top-left of its row or subgroup,
+                                    // under a possible heading.
+                                    leading:
+                                      (Math.abs(leafLayout.rect.x - rowLayout.rect.x) < 1 &&
+                                        Math.abs(leafLayout.rect.y - rowLayout.rect.y) < 1) ||
+                                      (Math.abs(leafLayout.rect.x - subgroupLayout.rect.x) < 1 &&
+                                        Math.abs(leafLayout.rect.y - subgroupLayout.rect.y) < 1),
                                   },
                                 )
                               : null;
@@ -1781,6 +1803,7 @@ export function GroupedTreemap<
                                       leaf.valueLabel ?? formatValue(leaf.value),
                                     color: tileColor,
                                     textColor: leaf.textColor,
+                                    halo: leaf.labelHalo,
                                     segments:
                                       segmentDenominator > 0
                                         ? visibleSegments.map((segment) => ({
@@ -1894,13 +1917,15 @@ export function GroupedTreemap<
                               style={{
                                 ...rectStyle(leafLayout.rect),
                                 // Dim the fill only. Dark text on the lighter fill
-                                // keeps the label readable (>= 4.5:1).
+                                // keeps the label readable (see
+                                // DIMMED_FILL_OPACITY; a search miss is
+                                // faded further on purpose).
                                 color: dimmed
                                   ? "var(--color-un-black)"
                                   : leaf.textColor,
                                 textShadow:
                                   leaf.labelHalo && !dimmed
-                                    ? "0 0 2px rgb(0 0 0 / 0.85), 0 0 4px rgb(0 0 0 / 0.5)"
+                                    ? LABEL_HALO
                                     : undefined,
                               }}
                             >
