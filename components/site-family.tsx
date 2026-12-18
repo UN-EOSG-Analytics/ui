@@ -88,10 +88,10 @@ export function SiteFamily({
             const Icon = ICONS[key];
             const here = key === current;
             const card = cn(
-              "row-span-4 grid grid-rows-subgrid gap-y-1 rounded-xl border p-3 sm:p-4",
+              "row-span-4 grid min-w-0 grid-rows-subgrid gap-y-1 rounded-xl border p-3 sm:p-4",
               here
                 ? "border-un-blue bg-un-blue-surface"
-                : "border-border bg-background transition-colors hover:border-un-blue focus-visible:border-un-blue",
+                : "border-border bg-background transition-colors hover:border-un-blue focus-visible:border-un-blue focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-un-blue",
             );
             const body = (
               <>
@@ -124,12 +124,12 @@ export function SiteFamily({
                 >
                   {site.description}
                 </span>
-                <span className="flex items-center justify-between gap-2 self-end pt-2">
+                <span className="flex min-w-0 items-center justify-between gap-2 self-end pt-2">
                   {here ? (
                     <span
                       className={cn(
                         typography.label,
-                        "rounded-full bg-un-blue/10 px-2 py-0.5 text-un-blue-text",
+                        "rounded-full bg-un-blue/10 px-2 py-0.5 text-un-blue-text-aaa",
                       )}
                     >
                       {copy.youAreHere}
@@ -149,7 +149,10 @@ export function SiteFamily({
               </>
             );
             return (
-              <li key={key} className="row-span-4 mb-3 grid grid-rows-subgrid">
+              <li
+                key={key}
+                className="row-span-4 mb-3 grid min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-subgrid"
+              >
                 {here ? (
                   <div aria-current="page" className={card}>
                     {body}
