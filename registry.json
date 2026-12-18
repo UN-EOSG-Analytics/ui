@@ -234,6 +234,26 @@
       ]
     },
     {
+      "name": "site-family",
+      "type": "registry:component",
+      "title": "Site family",
+      "description": "Band of four cards that links UN System Chart, UN Mandate Registry, Open UN and UN Results, with the current site marked. Goes directly above the site footer.",
+      "files": [
+        {
+          "path": "components/site-family.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "lib/site-family-labels.ts",
+          "type": "registry:lib"
+        },
+        {
+          "path": "components/external-link.tsx",
+          "type": "registry:component"
+        }
+      ]
+    },
+    {
       "name": "site-footer",
       "type": "registry:component",
       "title": "Site footer",
