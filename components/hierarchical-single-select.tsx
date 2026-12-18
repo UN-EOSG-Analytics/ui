@@ -27,7 +27,7 @@ export interface HierarchicalSingleSelectProps {
   selected: string;
   /** Callback when selection changes */
   onChange: (selected: string) => void;
-  /** Function to get display label for a value */
+  /** Display label of a value: used for the selected chip, each child row and search. */
   getLabel?: (id: string) => string;
   /** Show the search field. Defaults to true. */
   searchable?: boolean;
@@ -90,6 +90,9 @@ export function HierarchicalSingleSelect({
     });
   };
 
+  // A child is shown, titled and searched by its label; its id stays the value.
+  const childLabel = (child: string) => (getLabel ? getLabel(child) : child);
+
   // Filter children based on search query
   const normalizedQuery = searchable ? searchQuery.toLowerCase().trim() : "";
   const filteredGroups = React.useMemo(() => {
@@ -98,14 +101,16 @@ export function HierarchicalSingleSelect({
     return groups
       .map((group) => ({
         ...group,
-        children: group.children.filter((child) =>
-          child.toLowerCase().includes(normalizedQuery),
+        children: group.children.filter(
+          (child) =>
+            child.toLowerCase().includes(normalizedQuery) ||
+            (getLabel?.(child) ?? child).toLowerCase().includes(normalizedQuery),
         ),
         // Also match group label
         matchesLabel: group.label.toLowerCase().includes(normalizedQuery),
       }))
       .filter((group) => group.matchesLabel || group.children.length > 0);
-  }, [groups, normalizedQuery]);
+  }, [groups, normalizedQuery, getLabel]);
 
   // Auto-expand groups when searching
   React.useEffect(() => {
@@ -293,7 +298,7 @@ export function HierarchicalSingleSelect({
                             type="button"
                             key={child}
                             aria-pressed={isChildSelected}
-                            title={child}
+                            title={childLabel(child)}
                             className={cn(
                               "flex w-full items-center gap-2 ps-10 pe-3 py-1.5 text-start transition-colors focus-visible:outline-2 focus-visible:outline-un-blue",
                               isChildSelected
@@ -310,7 +315,7 @@ export function HierarchicalSingleSelect({
                                   : "text-gray-600",
                               )}
                             >
-                              {child}
+                              {childLabel(child)}
                             </span>
                           </button>
                         );
