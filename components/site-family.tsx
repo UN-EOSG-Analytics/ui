@@ -47,6 +47,8 @@ export interface SiteFamilyProps {
   /** Override a site's address, for example for a staging deployment. */
   hrefs?: Partial<Record<SiteFamilyKey, string>>;
   className?: string;
+  /** Width and side padding of the inner container. Match the site's footer. */
+  containerClassName?: string;
 }
 
 /**
@@ -67,6 +69,7 @@ export function SiteFamily({
   labels,
   hrefs,
   className,
+  containerClassName = "max-w-4xl px-4 sm:px-8 lg:max-w-6xl",
 }: SiteFamilyProps) {
   const copy = labels ?? getSiteFamilyLabels(locale);
   const headingId = React.useId();
@@ -75,7 +78,7 @@ export function SiteFamily({
       aria-labelledby={headingId}
       className={cn("border-t border-border bg-muted/40", className)}
     >
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      <div className={cn("mx-auto py-8", containerClassName)}>
         <h2 id={headingId} className={cn(typography.sectionTitle, "mb-4")}>
           {copy.title}
         </h2>
