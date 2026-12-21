@@ -27,6 +27,17 @@ import { ChartHeader } from "./chart-header";
 import { SearchInput } from "./search-input";
 import { foldForFilter } from "../lib/ranked-list";
 import {
+  estimateWrappedLines,
+  tileArrowTop,
+  tilePillTop,
+  TILE_ARROW_SPACE,
+  TILE_CHAR_WIDTH,
+  TILE_LINE_HEIGHT,
+  TILE_PADDING,
+} from "../lib/treemap-tile-cue";
+import {
+  TileArrow,
+  TileOpenPill,
   TreemapTileInteractionCue,
   treemapTileBaseBorderClassName,
   treemapTileFillInteractionClassName,
@@ -56,6 +67,15 @@ export {
   type TreemapLayoutSubgroup,
   type TreemapRect,
 } from "../lib/grouped-treemap-layout";
+
+export {
+  TILE_CUE_CLASS,
+  TileArrow,
+  TileOpenPill,
+  tileArrowTop,
+  tilePillTop,
+  type TileCueOptions,
+} from "./treemap-tile-interaction";
 
 export type TreemapSubgroupLabelVisibility =
   | "visible"
@@ -442,12 +462,6 @@ function useElementSize<T extends HTMLElement>() {
   return [setElement, size] as const;
 }
 
-// Desktop leaf text: 12px semibold, 15px lines, 8px padding per side.
-const TILE_CHAR_WIDTH = 6.8;
-const TILE_LINE_HEIGHT = 15;
-const TILE_PADDING = 16;
-// Room for the corner arrow (28px badge and its 6px inset).
-const TILE_ARROW_SPACE = 34;
 // A dimmed tile (another tile is selected) shows its fill at this opacity
 // over the white page, with black text. Up to 0.5, every fill colour then
 // composites to channels of at least 128, so black text keeps at least
@@ -458,62 +472,7 @@ const MAGNIFIED_MAX_WIDTH = 248;
 // Space between the pointer and the preview above it.
 const MAGNIFIED_POINTER_GAP = 14;
 
-/** Estimated line count of greedily wrapped text in a given width. */
-function estimateWrappedLines(text: string, width: number): number {
-  const perLine = Math.floor(width / TILE_CHAR_WIDTH);
-  if (perLine < 1) return Infinity;
-  let lines = 1;
-  let used = 0;
-  for (const word of text.split(/\s+/).filter(Boolean)) {
-    if (word.length > perLine) return Infinity;
-    const needed = used === 0 ? word.length : used + 1 + word.length;
-    if (needed <= perLine) {
-      used = needed;
-    } else {
-      lines += 1;
-      used = word.length;
-    }
-  }
-  return lines;
-}
-
 const LABEL_HALO = "0 0 2px rgb(0 0 0 / 0.85), 0 0 4px rgb(0 0 0 / 0.5)";
-const TILE_PILL_HEIGHT = 32;
-// A row heading (28px) or subgroup label (24px) can cover the top of the
-// leading tile of its row or subgroup.
-const TILE_HEADING_SPACE = 28;
-// Room around the pill: above it, and between it and the label.
-const TILE_PILL_MARGIN = 8;
-
-/**
- * Where the centred "See details" pill of a large tile goes: its top offset,
- * in the middle of the space above the label as it shows under the pointer
- * (the full, wrapped name). Null when it does not fit: the tile then shows
- * the round corner arrow.
- */
-function tilePillTop(
-  name: string,
-  cueLabel: string,
-  rect: TreemapRect,
-  {
-    valueShown,
-    compact,
-    leading,
-  }: { valueShown: boolean; compact: boolean; leading: boolean },
-): number | null {
-  // A short row's heading overlays its leading tile at the top.
-  if (compact) return null;
-  const pillWidth = cueLabel.length * 7.5 + 24 + 22;
-  if (rect.width < pillWidth + 2 * TILE_PILL_MARGIN) return null;
-  const nameLines = estimateWrappedLines(name, rect.width - TILE_PADDING);
-  if (!Number.isFinite(nameLines)) return null;
-  const labelHeight =
-    TILE_PADDING + (nameLines + (valueShown ? 1 : 0)) * TILE_LINE_HEIGHT;
-  const reserved = leading ? TILE_HEADING_SPACE : 0;
-  const free = rect.height - labelHeight - reserved;
-  if (free < TILE_PILL_HEIGHT + 2 * TILE_PILL_MARGIN) return null;
-  return reserved + Math.round((free - TILE_PILL_HEIGHT) / 2);
-}
 
 /**
  * Hover treatment of an activatable leaf. "tile": the tile itself shows the
@@ -549,45 +508,6 @@ function leafHoverMode(
     Math.floor(nameHeight / TILE_LINE_HEIGHT)
     ? "tile"
     : "magnify";
-}
-
-// The "opens details" cue shows under the pointer (hover-capable devices
-// only: Tailwind's hover variants) and on keyboard focus. Its dark backing
-// does not depend on the tile colour, so it reads on pale and dark fills.
-const TILE_CUE_CLASS =
-  "pointer-events-none z-[3] bg-un-black/80 text-un-white shadow-md opacity-0 group-hover/treemap-tile:opacity-100 group-focus-visible/treemap-tile:opacity-100 motion-safe:transition-opacity motion-safe:duration-150";
-
-/** The compact "opens details" cue: a round arrow in the tile's corner. */
-function TileArrow({ className }: { className?: string }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        TILE_CUE_CLASS,
-        "flex size-7 shrink-0 items-center justify-center rounded-full",
-        className,
-      )}
-    >
-      <ArrowRight className="size-4 rtl:-scale-x-100" strokeWidth={2.5} />
-    </span>
-  );
-}
-
-/** The "opens details" cue of a large tile: words and an arrow, centred. */
-function TileOpenPill({ label, top }: { label: string; top: number }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        TILE_CUE_CLASS,
-        "absolute start-1/2 flex h-8 -translate-x-1/2 items-center gap-1.5 rounded-full px-3 text-sm font-medium whitespace-nowrap rtl:translate-x-1/2",
-      )}
-      style={{ top }}
-    >
-      {label}
-      <ArrowRight className="size-4 shrink-0 rtl:-scale-x-100" strokeWidth={2.5} />
-    </span>
-  );
 }
 
 interface MagnifiedLeaf {
@@ -1763,23 +1683,42 @@ export function GroupedTreemap<
                           const expanded =
                             hoverMode === "tile" &&
                             hoveredLeaf === leafLayout.key;
+                          // A heading drawn over the tile's top: the row's
+                          // own heading (not a band beside the tiles) or a
+                          // shown subgroup label, at its top-left tile.
+                          const underHeading =
+                            (showRowLabels &&
+                              !banded &&
+                              !rowLayout.memberKeys &&
+                              Math.abs(leafLayout.rect.x - rowLayout.rect.x) < 1 &&
+                              Math.abs(leafLayout.rect.y - rowLayout.rect.y) < 1) ||
+                            (showSubgroupLabel &&
+                              !subgroup.implicit &&
+                              Math.abs(leafLayout.rect.x - subgroupLayout.rect.x) < 1 &&
+                              Math.abs(leafLayout.rect.y - subgroupLayout.rect.y) < 1);
+                          const cueOptions = {
+                            valueShown: canShowValue,
+                            compact: compactLeadingLabel,
+                            leading: underHeading,
+                          };
                           const pillTop =
                             hoverMode === "tile"
                               ? tilePillTop(
                                   fullName,
                                   viewLabels.seeDetails,
                                   leafLayout.rect,
-                                  {
-                                    valueShown: canShowValue,
-                                    compact: compactLeadingLabel,
-                                    // At the top-left of its row or subgroup,
-                                    // under a possible heading.
-                                    leading:
-                                      (Math.abs(leafLayout.rect.x - rowLayout.rect.x) < 1 &&
-                                        Math.abs(leafLayout.rect.y - rowLayout.rect.y) < 1) ||
-                                      (Math.abs(leafLayout.rect.x - subgroupLayout.rect.x) < 1 &&
-                                        Math.abs(leafLayout.rect.y - subgroupLayout.rect.y) < 1),
-                                  },
+                                  cueOptions,
+                                )
+                              : null;
+                          // No room for the pill: the round arrow, centred
+                          // above the name when it clears it, else in the
+                          // corner.
+                          const arrowTop =
+                            hoverMode === "tile" && pillTop === null
+                              ? tileArrowTop(
+                                  fullName,
+                                  leafLayout.rect,
+                                  cueOptions,
                                 )
                               : null;
                           const tileColor =
@@ -2050,6 +1989,11 @@ export function GroupedTreemap<
                                   <TileOpenPill
                                     label={viewLabels.seeDetails}
                                     top={pillTop}
+                                  />
+                                ) : arrowTop !== null ? (
+                                  <TileArrow
+                                    className="absolute start-1/2 -translate-x-1/2 rtl:translate-x-1/2"
+                                    style={{ top: arrowTop }}
                                   />
                                 ) : (
                                   <TileArrow className="absolute end-1.5 top-1.5" />
