@@ -301,6 +301,32 @@ export const CanonicalSecretariatOverview: Story = {
   ),
 };
 
+/** A small info button after each row heading; its clicks do not zoom the row. */
+export const RowLabelAddon: Story = {
+  args: { rows: secretariatRows },
+  render: () => (
+    <GroupedTreemap
+      rows={secretariatRows.map((row) => ({
+        ...row,
+        labelAddon: (
+          <button
+            type="button"
+            aria-label={`About ${row.label}`}
+            title={`About ${row.label}`}
+            className="flex size-5 items-center justify-center rounded-full text-xs text-shuttle-gray hover:bg-muted"
+            onClick={() => window.alert(row.label)}
+          >
+            i
+          </button>
+        ),
+      }))}
+      rowLabelSpace={24}
+      totalLabel="Total"
+      formatValue={(value) => currency.format(value * 1_000_000)}
+    />
+  ),
+};
+
 /** Input order keeps semantic sequences stable even when a later row is larger. */
 export const SemanticRowOrder: Story = {
   args: { rows },

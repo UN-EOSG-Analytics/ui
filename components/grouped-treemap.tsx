@@ -158,6 +158,14 @@ export interface GroupedTreemapRow<
   /** Printed value label when layout uses a common converted area scale. */
   valueLabel?: string;
   labelColor?: string;
+  /**
+   * Shown right after the row heading text (the band, the heading over the
+   * row, and the List view group heading), such as a small info button.
+   * Rendered outside the heading's zoom or collapse button, so its clicks do
+   * not zoom or open the row. Hidden when a narrow band shows only its
+   * colour bar.
+   */
+  labelAddon?: React.ReactNode;
   /** Published group total when it differs from the sum of displayed leaves. */
   value?: number;
   data?: TRow;
@@ -1159,7 +1167,12 @@ export function GroupedTreemap<
                     color: segment.color,
                   }))
                 : undefined,
-              group: { key: row.key, label: row.label, color: row.color },
+              group: {
+                key: row.key,
+                label: row.label,
+                color: row.color,
+                labelAddon: row.labelAddon,
+              },
               subgroup: subgroup.implicit || subgroup.label === row.label ||
                 (subgroup.leaves.length === 1 && subgroup.label === leaf.label)
                 ? undefined
@@ -1414,7 +1427,8 @@ export function GroupedTreemap<
                 bandWidth >=
                 estimatedText(rowLabel) +
                   estimatedText(rowTotalLabel) +
-                  (bandZooms ? 44 : 24)
+                  (bandZooms ? 44 : 24) +
+                  (ownRow?.labelAddon ? 24 : 0)
                   ? "full"
                   : bandWidth >= 64
                     ? "name"
@@ -1426,53 +1440,15 @@ export function GroupedTreemap<
                   className="contents"
                 >
                   {showRowLabels && banded && rowLayout.band && (
-                    <BandElement
+                    // The button covers the whole band through its ::after;
+                    // the add-on sits above it, so its clicks stay its own.
+                    <div
                       data-treemap-row-band=""
-                      {...(bandOpensList
-                        ? {
-                            type: "button" as const,
-                            "aria-label": `${viewLabels.openInList(rowLabel)}, ${formatAccessibleValue(rowTotal)}`,
-                            onClick: () => {
-                              setActiveTooltip(null);
-                              clearLeafHover();
-                              setListRows({
-                                label: rowLabel,
-                                keys: members.map((member) => member.key),
-                                dataKey,
-                              });
-                              setView("list");
-                              // The list is shorter than the chart: show its
-                              // caption and move focus there.
-                              requestAnimationFrame(() =>
-                                listCaption.current?.focus(),
-                              );
-                            },
-                          }
-                        : {})}
-                      {...(bandZooms
-                        ? {
-                            type: "button" as const,
-                            "data-treemap-zoom-row": rowLayout.key,
-                            "data-treemap-zoom-members":
-                              rowLayout.memberKeys?.join("\u001f"),
-                            "aria-label": zoomLabels.zoomInto(
-                              members
-                                ? `${rowLabel}: ${members.map((member) => member.label).join(", ")}`
-                                : rowLabel,
-                              ownRow?.valueLabel ??
-                                formatAccessibleValue(rowTotal),
-                            ),
-                            onClick: (event: React.MouseEvent) =>
-                              zoomIn(rowLayout.key, event.detail === 0),
-                          }
-                        : {})}
                       title={`${members ? `${rowLabel}: ${members.map((member) => member.label).join(", ")}` : rowLabel} ${rowTotalLabel}`}
                       className={cn(
                         "absolute z-20 flex items-center gap-1.5 overflow-hidden bg-un-white text-start text-sm motion-safe:transition-[inset-inline-start,top,width] motion-safe:duration-500 motion-safe:ease-in-out",
-                        bandOpensList &&
-                          "group/treemap-band cursor-pointer focus-visible:z-30 focus-visible:ring-2 focus-visible:ring-un-blue/60 focus-visible:outline-none focus-visible:ring-inset",
-                        bandZooms &&
-                          "group/treemap-band cursor-zoom-in focus-visible:z-30 focus-visible:ring-2 focus-visible:ring-un-blue/60 focus-visible:outline-none focus-visible:ring-inset",
+                        (bandOpensList || bandZooms) &&
+                          "group/treemap-band focus-within:z-30",
                       )}
                       style={{
                         insetInlineStart: rowLayout.band.x,
@@ -1482,27 +1458,80 @@ export function GroupedTreemap<
                         paddingInlineEnd: Math.min(6, rowLayout.band.width * 0.1),
                       }}
                     >
-                      <span
-                        aria-hidden="true"
-                        className="h-3.5 w-1 shrink-0 rounded-full"
-                        style={{ backgroundColor: rowColor }}
-                      />
-                      <span
+                      <BandElement
+                        {...(bandOpensList
+                          ? {
+                              type: "button" as const,
+                              "aria-label": `${viewLabels.openInList(rowLabel)}, ${formatAccessibleValue(rowTotal)}`,
+                              onClick: () => {
+                                setActiveTooltip(null);
+                                clearLeafHover();
+                                setListRows({
+                                  label: rowLabel,
+                                  keys: members.map((member) => member.key),
+                                  dataKey,
+                                });
+                                setView("list");
+                                // The list is shorter than the chart: show its
+                                // caption and move focus there.
+                                requestAnimationFrame(() =>
+                                  listCaption.current?.focus(),
+                                );
+                              },
+                            }
+                          : {})}
+                        {...(bandZooms
+                          ? {
+                              type: "button" as const,
+                              "data-treemap-zoom-row": rowLayout.key,
+                              "data-treemap-zoom-members":
+                                rowLayout.memberKeys?.join("\u001f"),
+                              "aria-label": zoomLabels.zoomInto(
+                                members
+                                  ? `${rowLabel}: ${members.map((member) => member.label).join(", ")}`
+                                  : rowLabel,
+                                ownRow?.valueLabel ??
+                                  formatAccessibleValue(rowTotal),
+                              ),
+                              onClick: (event: React.MouseEvent) =>
+                                zoomIn(rowLayout.key, event.detail === 0),
+                            }
+                          : {})}
                         className={cn(
-                          "min-w-0 truncate font-semibold text-un-black",
-                          bandMode === "bar" && "sr-only",
+                          "flex h-full min-w-0 items-center gap-1.5 text-start",
+                          bandOpensList &&
+                            "cursor-pointer after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-un-blue/60 focus-visible:after:ring-inset",
                           bandZooms &&
-                            "decoration-1 underline-offset-2 group-hover/treemap-band:underline",
+                            "cursor-zoom-in after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-un-blue/60 focus-visible:after:ring-inset",
                         )}
                       >
-                        {rowLabel}
-                        {members && (
-                          <span className="sr-only">
-                            {": "}
-                            {members.map((member) => member.label).join(", ")}
-                          </span>
-                        )}
-                      </span>
+                        <span
+                          aria-hidden="true"
+                          className="h-3.5 w-1 shrink-0 rounded-full"
+                          style={{ backgroundColor: rowColor }}
+                        />
+                        <span
+                          className={cn(
+                            "min-w-0 truncate font-semibold text-un-black",
+                            bandMode === "bar" && "sr-only",
+                            bandZooms &&
+                              "decoration-1 underline-offset-2 group-hover/treemap-band:underline",
+                          )}
+                        >
+                          {rowLabel}
+                          {members && (
+                            <span className="sr-only">
+                              {": "}
+                              {members.map((member) => member.label).join(", ")}
+                            </span>
+                          )}
+                        </span>
+                      </BandElement>
+                      {ownRow?.labelAddon && bandMode !== "bar" && (
+                        <span className="relative z-[1] flex shrink-0 items-center">
+                          {ownRow.labelAddon}
+                        </span>
+                      )}
                       <span
                         className={cn(
                           "shrink-0 text-shuttle-gray tabular-nums",
@@ -1515,7 +1544,7 @@ export function GroupedTreemap<
                         <svg
                           aria-hidden="true"
                           viewBox="0 0 16 16"
-                          className="size-3.5 shrink-0 text-shuttle-gray group-hover/treemap-band:text-un-blue group-focus-visible/treemap-band:text-un-blue"
+                          className="size-3.5 shrink-0 text-shuttle-gray group-hover/treemap-band:text-un-blue group-focus-within/treemap-band:text-un-blue"
                           fill="none"
                           stroke="currentColor"
                           strokeWidth="1.5"
@@ -1525,7 +1554,7 @@ export function GroupedTreemap<
                           <path d="m10.5 10.5 3.5 3.5M5 7h4M7 5v4" />
                         </svg>
                       )}
-                    </BandElement>
+                    </div>
                   )}
                   {showRowLabels && !banded && ownRow && (
                     <div
@@ -1547,6 +1576,11 @@ export function GroupedTreemap<
                         style={{ backgroundColor: rowColor }}
                       />
                       {rowLabel}{" "}
+                      {ownRow.labelAddon && (
+                        <span className="pointer-events-auto me-1 inline-flex align-middle font-normal">
+                          {ownRow.labelAddon}
+                        </span>
+                      )}
                       <span className="font-normal tabular-nums">
                         {rowTotalLabel}
                       </span>

@@ -21,6 +21,12 @@ interface ListGroup {
   key: string;
   label: string;
   color?: string;
+  /**
+   * Shown right after the group heading text, outside its collapse button,
+   * such as a small info button. Its clicks do not collapse the group.
+   * Taken from the group's first row.
+   */
+  labelAddon?: ReactNode;
 }
 
 export interface RankedDetailItem {
@@ -100,6 +106,7 @@ function groupItems(
     {
       label?: string;
       color?: string;
+      labelAddon?: ReactNode;
       weight: number;
       items: RankedDetailItem[];
     }
@@ -110,6 +117,7 @@ function groupItems(
     const entry = groups.get(key) ?? {
       label: group?.label,
       color: group?.color,
+      labelAddon: group?.labelAddon,
       weight: 0,
       items: [],
     };
@@ -298,6 +306,7 @@ export function RankedDetailList({
     key,
     label: group.label,
     color: group.color,
+    labelAddon: group.labelAddon,
     subgroups: groupItems(group.items, "subgroup").map(([key, subgroup]) => ({
       key,
       label: subgroup.label,
@@ -356,15 +365,12 @@ export function RankedDetailList({
             >
               {group.label && (
                 <GroupHeading level={headingLevel}>
-                  <button
-                    type="button"
-                    data-ranked-list-group-heading=""
-                    aria-expanded={!groupCollapsed}
-                    aria-controls={groupContentId}
-                    onClick={() => toggleGroup(groupKey)}
+                  {/* The button covers the whole heading through its ::after;
+                      the add-on sits above it, so its clicks stay its own. */}
+                  <div
                     className={cn(
                       typography.subTitle,
-                      "sm:col-span-full flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 border-s-4 px-3 py-3 text-start hover:brightness-95 focus-visible:outline-2 focus-visible:outline-un-blue",
+                      "relative flex min-h-11 w-full items-center gap-3 border-s-4 px-3 py-3 hover:brightness-95 sm:col-span-full",
                     )}
                     style={{
                       borderInlineStartColor:
@@ -374,15 +380,29 @@ export function RankedDetailList({
                         : "var(--color-muted)",
                     }}
                   >
-                    <span className="min-w-0 break-words">{group.label}</span>
+                    <button
+                      type="button"
+                      data-ranked-list-group-heading=""
+                      aria-expanded={!groupCollapsed}
+                      aria-controls={groupContentId}
+                      onClick={() => toggleGroup(groupKey)}
+                      className="min-w-0 cursor-pointer break-words text-start after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-un-blue"
+                    >
+                      {group.label}
+                    </button>
+                    {group.labelAddon && (
+                      <span className="relative z-[1] flex shrink-0 items-center">
+                        {group.labelAddon}
+                      </span>
+                    )}
                     <ChevronDownIcon
                       aria-hidden="true"
                       className={cn(
-                        "size-4 shrink-0",
+                        "pointer-events-none ms-auto size-4 shrink-0",
                         groupCollapsed && "-rotate-90 rtl:rotate-90",
                       )}
                     />
-                  </button>
+                  </div>
                 </GroupHeading>
               )}
               <GroupContent
