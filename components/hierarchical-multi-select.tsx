@@ -76,9 +76,10 @@ function OptionCheck({
  *
  * Selecting a group does NOT auto-select its children.
  * Users can mix group aggregates with individual items.
- * Includes search functionality. The selected options are listed first in
- * the dropdown, where a click deselects them; collapsed groups show how many
- * of their options are selected.
+ * Includes search functionality. Selected options show as checked in their
+ * groups (collapsed groups show how many of their options are selected) and
+ * as removable pills beside the trigger. A footer line with "Clear all"
+ * shows while anything is selected.
  */
 export function HierarchicalMultiSelect({
   groups,
@@ -286,47 +287,6 @@ export function HierarchicalMultiSelect({
           </div>
 
           <div className="max-h-[300px] overflow-y-auto py-1">
-            {selectedCount > 0 && !normalizedQuery && (
-              <div
-                role="group"
-                aria-label="Selected"
-                className="border-b border-border pb-1"
-              >
-                <div className="flex items-center justify-between px-3 pt-1.5 pb-1 text-xs text-gray-500">
-                  <span>Selected ({selectedCount})</span>
-                  <button
-                    type="button"
-                    className="text-un-blue hover:underline"
-                    onClick={() => onChange(new Set())}
-                  >
-                    Clear all
-                  </button>
-                </div>
-                {Array.from(selected).map((id) => {
-                  const info = getSelectedItemInfo(id);
-                  if (!info) return null;
-                  return (
-                    <button
-                      type="button"
-                      role="checkbox"
-                      aria-checked="true"
-                      key={id}
-                      className="flex w-full items-center gap-2 px-3 py-1.5 text-left transition-colors hover:bg-secondary"
-                      onClick={(e) => toggleItem(id, e)}
-                    >
-                      <OptionCheck
-                        checked
-                        bgColor={info.bgColor}
-                        color={getItemColor?.(id)}
-                      />
-                      <span className="min-w-0 flex-1 truncate text-sm">
-                        {info.label}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
             {filteredGroups.length === 0 ? (
               <div className="px-3 py-4 text-center text-sm text-gray-500">
                 No results found
@@ -537,6 +497,18 @@ export function HierarchicalMultiSelect({
               })
             )}
           </div>
+          {selectedCount > 0 && (
+            <div className="flex items-center justify-between border-t border-border px-3 py-1.5 text-xs text-gray-500">
+              <span>Selected ({selectedCount})</span>
+              <button
+                type="button"
+                className="text-un-blue hover:underline focus-visible:outline-2 focus-visible:outline-un-blue"
+                onClick={() => onChange(new Set())}
+              >
+                Clear all
+              </button>
+            </div>
+          )}
         </PopoverContent>
       </Popover>
     </div>
