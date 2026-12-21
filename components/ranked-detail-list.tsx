@@ -24,7 +24,8 @@ interface ListGroup {
   /**
    * Shown right after the group heading text, outside its collapse button,
    * such as a small info button. Its clicks do not collapse the group.
-   * Taken from the group's first row.
+   * Taken from the group's first row. Used on `group` only, not on
+   * `subgroup`.
    */
   labelAddon?: ReactNode;
 }
