@@ -26,19 +26,13 @@ import { SegmentedControl } from "./segmented-control";
 import { ChartHeader } from "./chart-header";
 import { SearchInput } from "./search-input";
 import { foldForFilter } from "../lib/ranked-list";
+import { tileCue, type TileCue } from "../lib/treemap-tile-cue";
 import {
-  estimateWrappedLines,
-  tileArrowTop,
-  tilePillTop,
-  TILE_ARROW_SPACE,
-  TILE_CHAR_WIDTH,
-  TILE_LINE_HEIGHT,
-  TILE_PADDING,
-} from "../lib/treemap-tile-cue";
-import {
-  TileArrow,
-  TileOpenPill,
+  MagnifiedTile,
+  TILE_LABEL_HALO,
+  TileCueMark,
   TreemapTileInteractionCue,
+  type MagnifiedLeaf,
   treemapTileBaseBorderClassName,
   treemapTileFillInteractionClassName,
   treemapTileInteractionClassName,
@@ -70,10 +64,16 @@ export {
 
 export {
   TILE_CUE_CLASS,
+  MagnifiedTile,
   TileArrow,
+  TileCueMark,
   TileOpenPill,
   tileArrowTop,
+  tileCue,
+  tileCueInSpace,
   tilePillTop,
+  type MagnifiedLeaf,
+  type TileCue,
   type TileCueOptions,
 } from "./treemap-tile-interaction";
 
@@ -475,155 +475,18 @@ function useElementSize<T extends HTMLElement>() {
 // composites to channels of at least 128, so black text keeps at least
 // 5.2:1 contrast; 0.45 leaves a margin.
 const DIMMED_FILL_OPACITY = 0.45;
-const MAGNIFIED_MIN_WIDTH = 128;
-const MAGNIFIED_MAX_WIDTH = 248;
-// Space between the pointer and the preview above it.
-const MAGNIFIED_POINTER_GAP = 14;
-
-const LABEL_HALO = "0 0 2px rgb(0 0 0 / 0.85), 0 0 4px rgb(0 0 0 / 0.5)";
-
 /**
  * Hover treatment of an activatable leaf. "tile": the tile itself shows the
- * full name and an arrow. "magnify": the tile is too small for that, so a
- * larger copy of it opens in place.
+ * full name and a centred cue (`tileCue`). "magnify": the tile is too small
+ * for that, so a larger copy of it opens in place.
  */
 function leafHoverMode(
-  name: string,
+  cue: TileCue | null,
   rect: TreemapRect,
-  { labelShown, valueShown, compact }: {
-    labelShown: boolean;
-    valueShown: boolean;
-    compact: boolean;
-  },
+  labelShown: boolean,
 ): "tile" | "magnify" {
   if (!labelShown || rect.width < 64 || rect.height < 48) return "magnify";
-  const width = rect.width - TILE_PADDING;
-  if (compact) {
-    return estimateWrappedLines(name, width - TILE_ARROW_SPACE - 64) <= 1
-      ? "tile"
-      : "magnify";
-  }
-  // The name sits at the bottom. It may use the full width until it reaches
-  // the arrow at the top.
-  const nameHeight =
-    rect.height - TILE_PADDING - (valueShown ? TILE_LINE_HEIGHT : 0);
-  const fullWidthLines = Math.floor(
-    (nameHeight - TILE_ARROW_SPACE) / TILE_LINE_HEIGHT,
-  );
-  const lines = estimateWrappedLines(name, width);
-  if (lines <= fullWidthLines) return "tile";
-  return estimateWrappedLines(name, width - TILE_ARROW_SPACE) <=
-    Math.floor(nameHeight / TILE_LINE_HEIGHT)
-    ? "tile"
-    : "magnify";
-}
-
-interface MagnifiedLeaf {
-  key: string;
-  /** The tile opens details on click. */
-  opens: boolean;
-  /** Viewport point the preview sits above: the pointer, or the focused tile. */
-  anchor: { x: number; y: number };
-  name: string;
-  value: React.ReactNode;
-  color: string;
-  textColor?: string;
-  /** The tile's label halo (white text over fills of several colours). */
-  halo?: boolean;
-  /** The tile's segments, from `segmentOrigin`, as shares of its height. */
-  segments?: readonly { key: string; share: number; color: string }[];
-  segmentOrigin: "top" | "bottom";
-}
-
-/**
- * A larger copy of a small tile, shown above the pointer like a tooltip, so
- * the pointer and the tiles around it stay visible.
- */
-function MagnifiedTile({
-  leaf,
-  openLabel,
-}: {
-  leaf: MagnifiedLeaf;
-  /** Shown when the tile opens details; the copy itself is not clickable. */
-  openLabel?: string;
-}) {
-  const ref = React.useRef<HTMLDivElement>(null);
-  const [height, setHeight] = React.useState<number | null>(null);
-  React.useLayoutEffect(() => {
-    if (ref.current) setHeight(ref.current.offsetHeight);
-  }, [leaf.key, leaf.name, leaf.value]);
-  if (typeof document === "undefined") return null;
-  const viewportWidth = document.documentElement.clientWidth;
-  const width = Math.min(
-    viewportWidth - 16,
-    MAGNIFIED_MAX_WIDTH,
-    Math.max(
-      MAGNIFIED_MIN_WIDTH,
-      Math.max(
-        leaf.name.length,
-        typeof leaf.value === "string" ? leaf.value.length : 8,
-      ) *
-        TILE_CHAR_WIDTH +
-        TILE_PADDING +
-        TILE_ARROW_SPACE,
-    ),
-  );
-  const left = Math.max(
-    8,
-    Math.min(leaf.anchor.x - width / 2, viewportWidth - width - 8),
-  );
-  const ownHeight = height ?? 0;
-  // Above the pointer; below it when there is no room above.
-  const above = leaf.anchor.y - MAGNIFIED_POINTER_GAP - ownHeight >= 8;
-  const top = above
-    ? leaf.anchor.y - MAGNIFIED_POINTER_GAP - ownHeight
-    : leaf.anchor.y + MAGNIFIED_POINTER_GAP + 8;
-  return createPortal(
-    <div
-      ref={ref}
-      aria-hidden="true"
-      data-treemap-magnified=""
-      className="pointer-events-none fixed z-50 flex flex-col gap-1 p-2 text-xs leading-tight text-white shadow-[0_0_0_2px_var(--color-un-white),0_8px_24px_rgba(0,0,0,0.28)]"
-      style={{
-        left,
-        top,
-        width,
-        backgroundColor: leaf.color,
-        color: leaf.textColor,
-        textShadow: leaf.halo ? LABEL_HALO : undefined,
-        visibility: height === null ? "hidden" : undefined,
-      }}
-    >
-      {leaf.segments?.length ? (
-        <span
-          aria-hidden="true"
-          className={cn(
-            "absolute inset-0 flex",
-            leaf.segmentOrigin === "bottom" ? "flex-col-reverse" : "flex-col",
-          )}
-        >
-          {leaf.segments.map((segment) => (
-            <span
-              key={segment.key}
-              className="shrink-0"
-              style={{
-                height: `${segment.share * 100}%`,
-                backgroundColor: segment.color,
-              }}
-            />
-          ))}
-        </span>
-      ) : null}
-      <span className="relative min-w-0 font-semibold break-words">
-        {leaf.name}
-      </span>
-      <span className="relative tabular-nums">{leaf.value}</span>
-      {openLabel && (
-        <span className="relative mt-0.5 opacity-80">{openLabel}</span>
-      )}
-    </div>,
-    document.body,
-  );
+  return cue ? "tile" : "magnify";
 }
 
 function rectStyle(rect: TreemapRect): React.CSSProperties {
@@ -1712,16 +1575,6 @@ export function GroupedTreemap<
                             leafLayout.rect.height >=
                               (leafValueMinHeight ?? valueLabelHeight);
                           const fullName = leaf.fullLabel ?? leaf.label;
-                          const hoverMode = leaf.onActivate
-                            ? leafHoverMode(fullName, leafLayout.rect, {
-                                labelShown: canShowLabel,
-                                valueShown: canShowValue,
-                                compact: compactLeadingLabel,
-                              })
-                            : null;
-                          const expanded =
-                            hoverMode === "tile" &&
-                            hoveredLeaf === leafLayout.key;
                           // A heading drawn over the tile's top: the row's
                           // own heading (not a band beside the tiles) or a
                           // shown subgroup label, at its top-left tile.
@@ -1735,31 +1588,36 @@ export function GroupedTreemap<
                               !subgroup.implicit &&
                               Math.abs(leafLayout.rect.x - subgroupLayout.rect.x) < 1 &&
                               Math.abs(leafLayout.rect.y - subgroupLayout.rect.y) < 1);
-                          const cueOptions = {
-                            valueShown: canShowValue,
-                            compact: compactLeadingLabel,
-                            leading: underHeading,
-                          };
-                          const pillTop =
-                            hoverMode === "tile"
-                              ? tilePillTop(
-                                  fullName,
-                                  viewLabels.seeDetails,
-                                  leafLayout.rect,
-                                  cueOptions,
-                                )
-                              : null;
-                          // No room for the pill: the round arrow, centred
-                          // above the name when it clears it, else in the
-                          // corner.
-                          const arrowTop =
-                            hoverMode === "tile" && pillTop === null
-                              ? tileArrowTop(
-                                  fullName,
-                                  leafLayout.rect,
-                                  cueOptions,
-                                )
-                              : null;
+                          const valueText =
+                            leaf.valueLabel ?? formatValue(leaf.value);
+                          // The pill or round arrow, centred above the
+                          // name (beside it on a compact tile). None fits:
+                          // the tile opens a larger copy of itself.
+                          const cue = leaf.onActivate
+                            ? tileCue(
+                                fullName,
+                                viewLabels.seeDetails,
+                                leafLayout.rect,
+                                {
+                                  valueShown: canShowValue,
+                                  compact: compactLeadingLabel,
+                                  leading: underHeading,
+                                  // A value that is not text: estimate
+                                  // its width as 8 characters.
+                                  valueLabel: canShowValue
+                                    ? typeof valueText === "string"
+                                      ? valueText
+                                      : "0".repeat(8)
+                                    : undefined,
+                                },
+                              )
+                            : null;
+                          const hoverMode = leaf.onActivate
+                            ? leafHoverMode(cue, leafLayout.rect, canShowLabel)
+                            : null;
+                          const expanded =
+                            hoverMode === "tile" &&
+                            hoveredLeaf === leafLayout.key;
                           const tileColor =
                             leaf.color ?? row.color ?? "var(--color-un-blue)";
                           const startLeafHover = (
@@ -1918,7 +1776,7 @@ export function GroupedTreemap<
                                   : leaf.textColor,
                                 textShadow:
                                   leaf.labelHalo && !dimmed
-                                    ? LABEL_HALO
+                                    ? TILE_LABEL_HALO
                                     : undefined,
                               }}
                             >
@@ -2022,21 +1880,12 @@ export function GroupedTreemap<
                                 />
                               )}
                               {/* The open item needs no cue: its panel is open. */}
-                              {hoverMode === "tile" &&
-                                !selected &&
-                                (pillTop !== null ? (
-                                  <TileOpenPill
-                                    label={viewLabels.seeDetails}
-                                    top={pillTop}
-                                  />
-                                ) : arrowTop !== null ? (
-                                  <TileArrow
-                                    className="absolute start-1/2 -translate-x-1/2 rtl:translate-x-1/2"
-                                    style={{ top: arrowTop }}
-                                  />
-                                ) : (
-                                  <TileArrow className="absolute end-1.5 top-1.5" />
-                                ))}
+                              {hoverMode === "tile" && !selected && (
+                                <TileCueMark
+                                  cue={cue}
+                                  label={viewLabels.seeDetails}
+                                />
+                              )}
                               {selected && (
                                 <span
                                   aria-hidden="true"
