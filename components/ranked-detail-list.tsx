@@ -322,6 +322,7 @@ export function RankedDetailList({
       )
     );
   }, 0);
+  const hasOpen = items.some((item) => item.onOpen);
   let remaining = limit;
 
   return (
@@ -332,7 +333,14 @@ export function RankedDetailList({
         id={id}
         role="group"
         aria-label={label}
-        className="space-y-6 sm:grid sm:grid-cols-[fit-content(50%)_minmax(0,1fr)_max-content] sm:gap-x-3 sm:gap-y-6 sm:space-y-0"
+        className={cn(
+          "space-y-6 sm:grid sm:gap-x-3 sm:gap-y-6 sm:space-y-0",
+          // A fourth column holds the "opens details" arrow, so it stays on
+          // the row's line. Whole literals, so Tailwind finds both.
+          hasOpen
+            ? "sm:grid-cols-[fit-content(50%)_minmax(0,1fr)_max-content_max-content]"
+            : "sm:grid-cols-[fit-content(50%)_minmax(0,1fr)_max-content]",
+        )}
       >
         {ranked.map((group, groupIndex) => {
           if (remaining <= 0) return null;
