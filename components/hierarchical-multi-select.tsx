@@ -95,6 +95,7 @@ export function HierarchicalMultiSelect({
     new Set(),
   );
   const [searchQuery, setSearchQuery] = React.useState("");
+  const searchInput = React.useRef<HTMLInputElement>(null);
 
   const toggleItem = (id: string, e?: React.SyntheticEvent) => {
     e?.stopPropagation();
@@ -268,6 +269,7 @@ export function HierarchicalMultiSelect({
           <div className="relative border-b border-border">
             <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
             <input
+              ref={searchInput}
               type="text"
               placeholder="Search..."
               value={searchQuery}
@@ -503,7 +505,11 @@ export function HierarchicalMultiSelect({
               <button
                 type="button"
                 className="text-un-blue hover:underline focus-visible:outline-2 focus-visible:outline-un-blue"
-                onClick={() => onChange(new Set())}
+                onClick={() => {
+                  onChange(new Set());
+                  // The footer goes away; keep focus in the dropdown.
+                  searchInput.current?.focus();
+                }}
               >
                 Clear all
               </button>

@@ -5,7 +5,7 @@ import { ChartFrame } from "./chart-frame";
 
 import * as React from "react";
 import { createPortal } from "react-dom";
-import { ArrowRight, LayoutDashboard, List } from "lucide-react";
+import { LayoutDashboard, List } from "lucide-react";
 import {
   layoutGroupedTreemap,
   OTHER_ROWS_KEY,
@@ -1448,7 +1448,7 @@ export function GroupedTreemap<
                       className={cn(
                         "absolute z-20 flex items-center gap-1.5 overflow-hidden bg-un-white text-start text-sm motion-safe:transition-[inset-inline-start,top,width] motion-safe:duration-500 motion-safe:ease-in-out",
                         (bandOpensList || bandZooms) &&
-                          "group/treemap-band focus-within:z-30",
+                          "focus-within:z-30",
                       )}
                       style={{
                         insetInlineStart: rowLayout.band.x,
@@ -1500,9 +1500,9 @@ export function GroupedTreemap<
                         className={cn(
                           "flex h-full min-w-0 items-center gap-1.5 text-start",
                           bandOpensList &&
-                            "cursor-pointer after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-un-blue/60 focus-visible:after:ring-inset",
+                            "group/treemap-band-button peer/treemap-band-button cursor-pointer after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-un-blue/60 focus-visible:after:ring-inset",
                           bandZooms &&
-                            "cursor-zoom-in after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-un-blue/60 focus-visible:after:ring-inset",
+                            "group/treemap-band-button peer/treemap-band-button cursor-zoom-in after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-un-blue/60 focus-visible:after:ring-inset",
                         )}
                       >
                         <span
@@ -1515,7 +1515,7 @@ export function GroupedTreemap<
                             "min-w-0 truncate font-semibold text-un-black",
                             bandMode === "bar" && "sr-only",
                             bandZooms &&
-                              "decoration-1 underline-offset-2 group-hover/treemap-band:underline",
+                              "decoration-1 underline-offset-2 group-hover/treemap-band-button:underline",
                           )}
                         >
                           {rowLabel}
@@ -1532,7 +1532,11 @@ export function GroupedTreemap<
                           {ownRow.labelAddon}
                         </span>
                       )}
+                      {/* A button names the total in its aria-label. */}
                       <span
+                        aria-hidden={
+                          bandZooms || bandOpensList ? true : undefined
+                        }
                         className={cn(
                           "shrink-0 text-shuttle-gray tabular-nums",
                           bandMode !== "full" && "sr-only",
@@ -1544,7 +1548,7 @@ export function GroupedTreemap<
                         <svg
                           aria-hidden="true"
                           viewBox="0 0 16 16"
-                          className="size-3.5 shrink-0 text-shuttle-gray group-hover/treemap-band:text-un-blue group-focus-within/treemap-band:text-un-blue"
+                          className="size-3.5 shrink-0 text-shuttle-gray peer-hover/treemap-band-button:text-un-blue peer-focus-visible/treemap-band-button:text-un-blue"
                           fill="none"
                           stroke="currentColor"
                           strokeWidth="1.5"
@@ -1558,7 +1562,7 @@ export function GroupedTreemap<
                   )}
                   {showRowLabels && !banded && ownRow && (
                     <div
-                      className="pointer-events-none absolute start-0 top-0 z-20 max-w-[60%] truncate bg-white/90 px-1.5 py-1 text-sm font-bold shadow-sm motion-safe:transition-[inset-inline-start,top] motion-safe:duration-500 motion-safe:ease-in-out"
+                      className="pointer-events-none absolute start-0 top-0 z-20 flex max-w-[60%] items-center gap-x-1 bg-white/90 px-1.5 py-1 text-sm font-bold shadow-sm motion-safe:transition-[inset-inline-start,top] motion-safe:duration-500 motion-safe:ease-in-out"
                       style={{
                         insetInlineStart: rowLayout.rect.x,
                         top: rowLayout.rect.y,
@@ -1572,16 +1576,17 @@ export function GroupedTreemap<
                     >
                       <span
                         aria-hidden="true"
-                        className="me-1.5 inline-block size-2.5 shrink-0 rounded-full align-middle"
+                        className="me-0.5 size-2.5 shrink-0 rounded-full"
                         style={{ backgroundColor: rowColor }}
                       />
-                      {rowLabel}{" "}
+                      {/* A long label truncates; the add-on and total stay. */}
+                      <span className="min-w-0 truncate">{rowLabel}</span>
                       {ownRow.labelAddon && (
-                        <span className="pointer-events-auto me-1 inline-flex align-middle font-normal">
+                        <span className="pointer-events-auto flex shrink-0 items-center font-normal">
                           {ownRow.labelAddon}
                         </span>
                       )}
-                      <span className="font-normal tabular-nums">
+                      <span className="shrink-0 font-normal tabular-nums">
                         {rowTotalLabel}
                       </span>
                     </div>

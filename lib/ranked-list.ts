@@ -40,3 +40,16 @@ export function formatShare(share: number): string {
   return `${percent < 10 ? percent.toFixed(1) : Math.round(percent)}%`;
 }
 
+
+/**
+ * Column template of the list on wide screens: name, bar, value, and a
+ * fourth column for the "opens details" arrow when any row opens, so the
+ * arrow stays on the row's line. Whole literals, so Tailwind finds both.
+ */
+export function rankedListColumns(
+  items: readonly { onOpen?: unknown }[],
+): string {
+  return items.some((item) => item.onOpen)
+    ? "sm:grid-cols-[fit-content(50%)_minmax(0,1fr)_max-content_max-content]"
+    : "sm:grid-cols-[fit-content(50%)_minmax(0,1fr)_max-content]";
+}

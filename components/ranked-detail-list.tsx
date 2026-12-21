@@ -13,7 +13,12 @@ import { FinancialPanelBar } from "./financial-panel-parts";
 import { SearchInput } from "./search-input";
 import { cn } from "../lib/utils";
 import { typography } from "../lib/typography";
-import { foldForFilter, formatShare, rankItems } from "../lib/ranked-list";
+import {
+  foldForFilter,
+  formatShare,
+  rankedListColumns,
+  rankItems,
+} from "../lib/ranked-list";
 
 export { foldForFilter, formatShare, rankItems };
 
@@ -180,14 +185,17 @@ function GroupContent({
 
 function GroupHeading({
   level,
+  className = "sm:col-span-full",
   children,
 }: {
   level?: number;
+  /** Placement of the heading element; default: a full grid row. */
+  className?: string;
   children: ReactNode;
 }) {
   if (!level) return <>{children}</>;
   const Heading = `h${Math.min(6, Math.max(2, level))}` as "h2";
-  return <Heading className="m-0 sm:col-span-full">{children}</Heading>;
+  return <Heading className={cn("m-0", className)}>{children}</Heading>;
 }
 
 const defaultPageSize = 20;
@@ -332,7 +340,6 @@ export function RankedDetailList({
       )
     );
   }, 0);
-  const hasOpen = items.some((item) => item.onOpen);
   let remaining = limit;
 
   return (
@@ -345,11 +352,7 @@ export function RankedDetailList({
         aria-label={label}
         className={cn(
           "space-y-6 sm:grid sm:gap-x-3 sm:gap-y-6 sm:space-y-0",
-          // A fourth column holds the "opens details" arrow, so it stays on
-          // the row's line. Whole literals, so Tailwind finds both.
-          hasOpen
-            ? "sm:grid-cols-[fit-content(50%)_minmax(0,1fr)_max-content_max-content]"
-            : "sm:grid-cols-[fit-content(50%)_minmax(0,1fr)_max-content]",
+          rankedListColumns(items),
         )}
       >
         {ranked.map((group, groupIndex) => {
@@ -365,22 +368,23 @@ export function RankedDetailList({
               aria-label={group.label}
             >
               {group.label && (
-                <GroupHeading level={headingLevel}>
-                  {/* The button covers the whole heading through its ::after;
-                      the add-on sits above it, so its clicks stay its own. */}
-                  <div
-                    className={cn(
-                      typography.subTitle,
-                      "relative flex min-h-11 w-full items-center gap-3 border-s-4 px-3 py-3 hover:brightness-95 sm:col-span-full",
-                    )}
-                    style={{
-                      borderInlineStartColor:
-                        group.color ?? "var(--color-border)",
-                      backgroundColor: group.color
-                        ? `color-mix(in srgb, ${group.color} 8%, var(--color-background))`
-                        : "var(--color-muted)",
-                    }}
-                  >
+                // The button covers the whole heading through its ::after;
+                // the add-on sits above it, so its clicks stay its own. The
+                // add-on is outside the heading element: not in its name.
+                <div
+                  className={cn(
+                    typography.subTitle,
+                    "relative flex min-h-11 w-full items-center gap-3 border-s-4 px-3 py-3 hover:brightness-95 sm:col-span-full",
+                  )}
+                  style={{
+                    borderInlineStartColor:
+                      group.color ?? "var(--color-border)",
+                    backgroundColor: group.color
+                      ? `color-mix(in srgb, ${group.color} 8%, var(--color-background))`
+                      : "var(--color-muted)",
+                  }}
+                >
+                  <GroupHeading level={headingLevel} className="min-w-0">
                     <button
                       type="button"
                       data-ranked-list-group-heading=""
@@ -391,20 +395,20 @@ export function RankedDetailList({
                     >
                       {group.label}
                     </button>
-                    {group.labelAddon && (
-                      <span className="relative z-[1] flex shrink-0 items-center">
-                        {group.labelAddon}
-                      </span>
+                  </GroupHeading>
+                  {group.labelAddon && (
+                    <span className="relative z-[1] flex shrink-0 items-center">
+                      {group.labelAddon}
+                    </span>
+                  )}
+                  <ChevronDownIcon
+                    aria-hidden="true"
+                    className={cn(
+                      "pointer-events-none ms-auto size-4 shrink-0",
+                      groupCollapsed && "-rotate-90 rtl:rotate-90",
                     )}
-                    <ChevronDownIcon
-                      aria-hidden="true"
-                      className={cn(
-                        "pointer-events-none ms-auto size-4 shrink-0",
-                        groupCollapsed && "-rotate-90 rtl:rotate-90",
-                      )}
-                    />
-                  </div>
-                </GroupHeading>
+                  />
+                </div>
               )}
               <GroupContent
                 id={groupContentId}
