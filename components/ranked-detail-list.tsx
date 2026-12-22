@@ -55,6 +55,8 @@ export interface RankedDetailItem {
   /** Other names that the list filter also matches, such as acronyms. */
   keywords?: readonly string[];
   onOpen?: () => void;
+  /** The details of this row are open: the row gets `aria-current`. */
+  selected?: boolean;
 }
 
 /**
@@ -508,6 +510,9 @@ export function RankedDetailList({
                               <li key={item.id} className={columnLayout}>
                                 <Element
                                   data-ranked-list-item=""
+                                  aria-current={
+                                    item.selected ? "true" : undefined
+                                  }
                                   type={item.onOpen ? "button" : undefined}
                                   tabIndex={item.onOpen ? undefined : -1}
                                   onClick={item.onOpen}
@@ -516,6 +521,7 @@ export function RankedDetailList({
                                     columnLayout,
                                     item.onOpen &&
                                       "group/ranked-row cursor-pointer hover:bg-muted",
+                                    item.selected && "bg-muted",
                                   )}
                                 >
                                   {/* Narrow nested lists: the amount wraps below

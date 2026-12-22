@@ -1041,6 +1041,7 @@ export function GroupedTreemap<
                 ? undefined
                 : { key: subgroup.key, label: subgroup.label },
               onOpen: leaf.onActivate ? () => leaf.onActivate?.(leaf) : undefined,
+              selected: selectedId != null && leaf.key === selectedId,
             }];
           }),
         ),
