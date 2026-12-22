@@ -69,12 +69,27 @@ export function releaseSidePanelSpace() {
   releaseHold?.();
 }
 
+/** Inputs without text: Escape has nothing to clear in them. */
+const NON_TEXT_INPUTS = [
+  "radio",
+  "checkbox",
+  "range",
+  "button",
+  "submit",
+  "reset",
+  "file",
+  "image",
+]
+  .map((type) => `[type="${type}"]`)
+  .join(", ");
+
 function isEditable(target: EventTarget | null) {
   return (
     target instanceof HTMLElement &&
     (target.isContentEditable ||
-      target.closest("input, textarea, select, [contenteditable='true']") !==
-        null)
+      target.closest(
+        `input:not(${NON_TEXT_INPUTS}), textarea, select, [contenteditable='true']`,
+      ) !== null)
   );
 }
 
